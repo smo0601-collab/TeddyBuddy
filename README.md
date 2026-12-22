@@ -152,6 +152,21 @@ Die Firmware wird bei jeder neuen Version automatisch von GitHub Actions gebaut 
 > Nimm als Board **„ESP32C3 Dev Module“**, nicht „Nologo ESP32C3 Super Mini“. Nur damit gibt es das Partitionsschema
 > mit Update-Bereich, ohne das Updates per WLAN nicht funktionieren.
 
+### Display-Größe nachträglich ändern
+
+Die Firmware kann beide Displays, ohne neu zu kompilieren. Umschalten geht auf vier Wegen:
+
+| Weg | So geht's |
+|---|---|
+| **Dashboard** | *Anzeige → Display-Typ* wählen → Speichern. TeddyBuddy startet neu. |
+| **Setup-Portal** | 5 s auf den Touch halten oder WLAN `TeddyBuddy-Setup` → Feld *Display-Typ* |
+| **USB, ohne WLAN** | [ESP Web Tool](https://espressif.github.io/esptool-js/) → Bereich *Console*, Baudrate 115200, *Start* → `oled 0.96` oder `oled 1.3` eingeben, Enter. Speichert und startet neu. `oled` allein zeigt den aktuellen Typ. Auch mit dem Seriellen Monitor der Arduino IDE. |
+| **Passende Firmware** | Im Release gibt es zusätzlich `TeddyBuddy_full_vX.Y.Z_0.96zoll.bin`, die mit 0,96" startet. |
+
+> [!TIP]
+> **Display bleibt schwarz?** Ein 0,96"-Display (SSD1306) bleibt mit der Einstellung 1,3" meist ganz dunkel, ein
+> 1,3"-Display mit der Einstellung 0,96" zeigt ein verschobenes Bild mit Streifen am Rand. Dann einfach umschalten.
+
 ---
 
 ## Ersteinrichtung
@@ -413,7 +428,7 @@ Gesten, Sensoren, Wecker & Termine, WLAN, Update, Web-Server, Seriell). Das Bär
 
 ## Änderungen
 
-Siehe [**CHANGELOG.md**](CHANGELOG.md). Aktuelle Version: **v1.0.0**.
+Siehe [**CHANGELOG.md**](CHANGELOG.md). Aktuelle Version: **v1.0.1**.
 
 ## Lizenz
 

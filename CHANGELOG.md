@@ -2,6 +2,14 @@
 
 Alle Versionen von TeddyBuddy. Die neueste steht oben.
 
+## v1.0.1
+
+- **Display-Größe ohne WLAN umschalten:** neuer USB-Befehl `oled 0.96` / `oled 1.3` (speichert und startet neu),
+  `oled` zeigt den aktuellen Typ. Geht z. B. im ESP Web Tool unter *Console*.
+- Zusätzliche Komplett-Firmware **`TeddyBuddy_full_v1.0.1_0.96zoll.bin`** mit 0,96" als Standard.
+- Standard-Display beim ersten Start in `config.h` einstellbar (`DEFAULT_OLED`).
+- README: Abschnitt „Display-Größe nachträglich ändern“.
+
 ## v1.0.0
 
 Erste Version als eigenständiges Projekt, entstanden aus PCBuddy v1.14.1.

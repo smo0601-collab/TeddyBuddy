@@ -47,7 +47,7 @@ struct Settings {
   String ssid, pass, host, tz, city;
   String updPw;                      // optionales Passwort für Updates per WLAN
   String webPw;                      // Dashboard-Passwort für Benutzer "admin" (leer = kein Login)
-  uint8_t oled = 1;          // 0 = 0,96" SSD1306, 1 = 1,3" SH1106 (Standard im Bären)
+  uint8_t oled = DEFAULT_OLED;   // 0 = 0,96" SSD1306, 1 = 1,3" SH1106
   bool    flip = false;
   uint8_t bright = 80;       // Helligkeit 1..100 %
   // Ruhemodus
@@ -601,7 +601,7 @@ void loadSettings() {
   cfg.city        = prefs.getString("city", DEFAULT_CITY);
   cfg.updPw       = prefs.getString("updPw", "");
   cfg.webPw       = prefs.getString("webPw", "");
-  cfg.oled        = prefs.getUChar("oled", 1);   // Bär: 1,3" ist Standard
+  cfg.oled        = prefs.getUChar("oled", DEFAULT_OLED);
   cfg.flip        = prefs.getBool("flip", false);
   cfg.bright      = constrain(prefs.getUChar("bright", 80), 1, 100);
   cfg.quietOn     = prefs.getBool("qOn", false);
@@ -5031,6 +5031,19 @@ void handleSerialCmd(String line) {
     return;
   }
   else if (cmd == "spruch") { if (arg == "show" || arg == "zeigen") spShow(); else Serial.println(spruchHeute()); return; }
+  else if (cmd == "oled" || cmd == "display") {           // Display-Typ umschalten (gespeichert, Neustart)
+    String a = arg; a.replace(",", "."); a.replace("\"", ""); a.replace(" ", ""); a.toLowerCase();
+    int o = (a == "0.96" || a == "096" || a == "0" || a == "ssd1306") ? 0 : (a == "1.3" || a == "13" || a == "1" || a == "sh1106") ? 1 : -1;
+    if (o < 0) {
+      Serial.printf("Display: %s\nUmschalten: oled 0.96 | oled 1.3\n", cfg.oled ? "1,3\" SH1106" : "0,96\" SSD1306");
+      return;
+    }
+    if (o != cfg.oled) { cfg.oled = o; saveSettings(); }
+    plog("[OLED] Display-Typ per USB auf %s gesetzt - Neustart\n", o ? "1,3\" SH1106" : "0,96\" SSD1306");
+    Serial.println("OK - Neustart");
+    Serial.flush(); delay(200); safeRestart();
+    return;
+  }
   else if (cmd == "portal") startPortal();
   else if (cmd == "restart") safeRestart();
   else if (cmd == "status") {
@@ -5045,6 +5058,7 @@ void handleSerialCmd(String line) {
     Serial.println("         alarm [stop|snooze|test <i>|event <i>] | sound <0-10>");
     Serial.println("         passwort <neu> | passwort aus   (Dashboard, Benutzer admin)");
     Serial.println("         spruch | spruch zeigen   (Spruch des Tages)");
+    Serial.println("         oled 0.96 | oled 1.3   (Display-Typ umschalten, startet neu)");
     Serial.print("Emotionen:");
     for (int i = 0; i < E_COUNT; i++) { Serial.print(' '); Serial.print(EMO_NAMES[i]); }
     Serial.println();

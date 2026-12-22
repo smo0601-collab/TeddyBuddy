@@ -4,7 +4,7 @@
 //  ESP32-C3 SuperMini + OLED 128x64 (0,96" SSD1306 oder 1,3" SH1106)
 // =====================================================================
 
-#define FW_VERSION      "1.0.0"
+#define FW_VERSION      "1.0.1"
 #define DEVICE_NAME     "TeddyBuddy"
 
 // ---------- I2C OLED ----------
@@ -13,6 +13,11 @@
 #define PIN_SCL         9
 #define OLED_ADDR       0x3C      // 0x3C (meist) oder 0x3D – wird beim Start automatisch geprüft
 #define OLED_I2C_HZ     400000
+// Display-Typ beim ersten Start (oder nach Werkseinstellungen): 1 = 1,3" SH1106, 0 = 0,96" SSD1306.
+// Später umschaltbar im Dashboard, im Setup-Portal oder per USB-Befehl "oled 0.96" / "oled 1.3".
+#ifndef DEFAULT_OLED
+#define DEFAULT_OLED    1
+#endif
 
 // ---------- Ein-/Ausgänge (-1 = nicht vorhanden) ----------
 #define PIN_TOUCH       7         // TTP223 Touch-Sensor (oder Taster)

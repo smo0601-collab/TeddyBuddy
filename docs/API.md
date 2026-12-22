@@ -135,6 +135,7 @@ alarm                   (Liste)         alarm stop      alarm snooze    alarm te
 sound <0-10>            Melodie probehören
 passwort <neu>          Dashboard-Passwort setzen    passwort aus    Passwort entfernen
 spruch                  heutigen Spruch ausgeben     spruch zeigen   als Lauftext zeigen
+oled                    Display-Typ anzeigen         oled 0.96       oled 1.3   (speichert und startet neu)
 ```
 
 ## Beispiele
