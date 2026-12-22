@@ -1,0 +1,100 @@
+# Baut die TeddyBuddy-Firmware mit arduino-cli und erstellt das GitHub-Release.
+#
+# Auslöser:
+#  - jeder Push und Pull-Request: Firmware bauen (Prüfung + Dateien als Artefakt)
+#  - Push auf main: gibt es zur Version aus TeddyBuddy/config.h noch kein Release, wird es erstellt
+#  - Push eines Tags vX.Y.Z oder manuell (Actions → Build → "Run workflow"): Release erstellen bzw. aktualisieren
+#
+# Release-Dateien:
+#   TeddyBuddy_full_vX.Y.Z.bin    Komplett-Firmware für die Erstinstallation (an 0x0 flashen)
+#   TeddyBuddy_update_vX.Y.Z.bin  Update-Datei für das Update per WLAN
+name: Build
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  ESP32_CORE: "3.2.0"
+  FQBN: "esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=min_spiffs,FlashSize=4M"
+  INDEX: "https://espressif.github.io/arduino-esp32/package_esp32_index.json"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: arduino/setup-arduino-cli@v2
+
+      - name: ESP32-Core und U8g2 installieren
+        run: |
+          arduino-cli core update-index --additional-urls "$INDEX"
+          arduino-cli core install "esp32:esp32@${ESP32_CORE}" --additional-urls "$INDEX"
+          arduino-cli lib install U8g2
+
+      - name: Version bestimmen
+        id: ver
+        run: |
+          VER=$(sed -n 's/^#define FW_VERSION[[:space:]]*"\(.*\)".*/\1/p' TeddyBuddy/config.h)
+          echo "tag=v${VER}" >> "$GITHUB_OUTPUT"
+          echo "Version: v${VER}"
+
+      - name: Kompilieren
+        run: |
+          arduino-cli compile --fqbn "$FQBN" --warnings default --output-dir build TeddyBuddy
+          ls -la build
+          TAG=${{ steps.ver.outputs.tag }}
+          mkdir -p dist
+          cp build/TeddyBuddy.ino.merged.bin "dist/TeddyBuddy_full_${TAG}.bin"
+          cp build/TeddyBuddy.ino.bin        "dist/TeddyBuddy_update_${TAG}.bin"
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TeddyBuddy-${{ steps.ver.outputs.tag }}
+          path: dist/*.bin
+
+      - name: Release erstellen oder aktualisieren
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.ver.outputs.tag }}
+        run: |
+          awk -v t="## ${TAG}" '$0==t{f=1;next} /^## /{if(f)exit} f' CHANGELOG.md > notes.md
+          {
+            echo
+            echo "### Downloads"
+            echo
+            echo "| Datei | Wofür |"
+            echo "|---|---|"
+            echo "| \`TeddyBuddy_full_${TAG}.bin\` | **Komplette Firmware** für die Erstinstallation per USB, an Adresse **0x0** flashen. Danach startet das WLAN-Setup. |"
+            echo "| \`TeddyBuddy_update_${TAG}.bin\` | **Update per WLAN** für einen eingerichteten TeddyBuddy. Die Einstellungen bleiben erhalten. |"
+            echo
+            echo "### Erstinstallation (ohne Arduino IDE)"
+            echo
+            echo "1. [ESP Web Tool](https://espressif.github.io/esptool-js/) in Chrome oder Edge öffnen und den ESP32-C3 per USB-C anschließen"
+            echo "2. *Connect* → Port wählen. Klappt es nicht: **BOOT** gedrückt halten, kurz **RESET**, BOOT loslassen."
+            echo "3. *Erase Flash*, dann Flash Address **0x0** und \`TeddyBuddy_full_${TAG}.bin\` wählen → *Program*"
+            echo "4. Nach dem Neustart mit dem WLAN **TeddyBuddy-Setup** verbinden und einrichten"
+            echo
+            echo "### Update per WLAN"
+            echo
+            echo "Dashboard \`http://teddybuddy.local\` → **System → Firmware-Update per WLAN** → \`TeddyBuddy_update_${TAG}.bin\` → *Update installieren*."
+          } >> notes.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            if [[ "$GITHUB_REF" == refs/heads/main && "$GITHUB_EVENT_NAME" == push ]]; then
+              echo "Release $TAG gibt es schon – für eine neue Version FW_VERSION in config.h erhöhen."
+              exit 0
+            fi
+            gh release upload "$TAG" dist/*.bin --clobber
+            gh release edit "$TAG" --title "TeddyBuddy $TAG" --notes-file notes.md --latest
+          else
+            gh release create "$TAG" dist/*.bin --target "$GITHUB_SHA" --title "TeddyBuddy $TAG" --notes-file notes.md --latest
+          fi
