@@ -2,6 +2,14 @@
 
 Alle Versionen von TeddyBuddy. Die neueste steht oben.
 
+## v1.0.2
+
+- **Neue Web-Oberfläche im Bären-Look:** helles Pastell-Design (Creme, Mint, Flieder) mit automatischem Nachtmodus,
+  runde Schrift, weiche Karten, Navigation als Pillen mit Symbolen, Emotionen als große Kacheln.
+- Bärenkopf als Logo (mit Blinzeln) und als Browser-Icon.
+- Einrichtungsseite neu formuliert („Hallo, ich bin TeddyBuddy!“), Fußzeile mit Firmware-Version.
+- Funktionen, Adressen und API sind unverändert.
+
 ## v1.0.1
 
 - **Display-Größe ohne WLAN umschalten:** neuer USB-Befehl `oled 0.96` / `oled 1.3` (speichert und startet neu),

@@ -321,12 +321,16 @@ Schriftgröße angepasst wird. Umlaute, ß, €, °, µ, § werden angezeigt. �
 
 ## Web-Dashboard
 
+<img src="docs/img/dashboard-start.png" alt="TeddyBuddy-Dashboard, Startseite" width="760">
+
+<img src="docs/img/dashboard-mobil.png" alt="Dashboard und Einrichtung auf dem Handy" width="520">
+
 Im Browser unter **http://teddybuddy.local**. Die Oberfläche läuft komplett auf dem Gerät und braucht kein Internet.
 
 | Tab | Inhalt |
 |---|---|
 | **Start** | Status, Helligkeit (live), Ruhemodus, Schnellzugriff, Schnell-Text |
-| **Gesicht** | alle Emotionen, automatischer Wechsel, Gesten simulieren, Aktionen |
+| **Gesicht** | alle Emotionen als Kacheln, automatischer Wechsel, Gesten simulieren, Aktionen |
 | **Text** | Lauftext oder stehender Text, Geschwindigkeit, Benachrichtigung mit Ton, Spruch des Tages |
 | **Wecker & Termine** | Wecker und Termine anlegen, bearbeiten, ein-/ausschalten, testen; Melodien probehören; Klingeldauer |
 | **Anzeige** | Display-Typ, Helligkeit, Drehen, Info-Folien, Ton, Sensoren, Live-Sensor-Test |
@@ -428,7 +432,7 @@ Gesten, Sensoren, Wecker & Termine, WLAN, Update, Web-Server, Seriell). Das Bär
 
 ## Änderungen
 
-Siehe [**CHANGELOG.md**](CHANGELOG.md). Aktuelle Version: **v1.0.1**.
+Siehe [**CHANGELOG.md**](CHANGELOG.md). Aktuelle Version: **v1.0.2**.
 
 ## Lizenz
 
