@@ -11,3 +11,11 @@ cp "$FW" /tmp/starttest.bin
 timeout 60 "$DIR/qemu/bin/qemu-system-riscv32" -nographic -machine esp32c3 \
   -drive file=/tmp/starttest.bin,if=mtd,format=raw -serial mon:stdio 2>&1 </dev/null | tr -d '\r' | grep -av '^$' | head -150 > /tmp/starttest.log
 cut -c1-200 /tmp/starttest.log
+fail=0
+need() { grep -aqF "$1" /tmp/starttest.log && echo "OK      $1" || { echo "FEHLT   $1"; fail=1; }; }
+bad()  { grep -aqE "$1" /tmp/starttest.log && { echo "FEHLER  $1"; fail=1; }; }
+need "[Start] TeddyBuddy"
+need "[OLED] kein Display gefunden"          # im Emulator hängt keins dran: muss trotzdem weiterlaufen
+need "[WLAN] Starte Setup-Portal"
+bad "assert failed|Guru Meditation|abort\(\)|stack overflow"
+exit $fail

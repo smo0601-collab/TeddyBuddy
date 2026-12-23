@@ -1,6 +1,6 @@
 /*
   =====================================================================
-   TeddyBuddy v1.0 – Bären-Begleiter mit Web-UI
+   TeddyBuddy v1.1 – Bären-Begleiter mit Web-UI
    Board : ESP32-C3 SuperMini (Arduino-ESP32 Core 3.x)
    Display: 1,3" OLED I2C SH1106 128x64 (Standard im Bären)  ODER  0,96" SSD1306
    Lib   : U8g2 (Bibliotheksverwalter: "U8g2" von oliver)
@@ -37,6 +37,7 @@
 #include <Update.h>
 #include <ArduinoOTA.h>
 #include <esp_ota_ops.h>
+#include "faces.h"
 #include "web_ui.h"
 #include "sprueche.h"
 
@@ -47,6 +48,8 @@ struct Settings {
   String ssid, pass, host, tz, city;
   String updPw;                      // optionales Passwort für Updates per WLAN
   String webPw;                      // Dashboard-Passwort für Benutzer "admin" (leer = kein Login)
+  bool    oledAuto = true;       // Display-Typ beim Start selbst erkennen
+  bool    wifiProven = false;    // hat mit diesen Zugangsdaten schon einmal geklappt
   uint8_t oled = DEFAULT_OLED;   // 0 = 0,96" SSD1306, 1 = 1,3" SH1106
   bool    flip = false;
   uint8_t bright = 80;       // Helligkeit 1..100 %
@@ -602,6 +605,9 @@ void loadSettings() {
   cfg.updPw       = prefs.getString("updPw", "");
   cfg.webPw       = prefs.getString("webPw", "");
   cfg.oled        = prefs.getUChar("oled", DEFAULT_OLED);
+  // Update von einer Version ohne Erkennung: den dort eingestellten Typ unverändert lassen
+  cfg.oledAuto    = prefs.getBool("oledAuto", !prefs.isKey("oled"));
+  cfg.wifiProven  = prefs.getBool("wifiOk", prefs.isKey("ssid"));
   cfg.flip        = prefs.getBool("flip", false);
   cfg.bright      = constrain(prefs.getUChar("bright", 80), 1, 100);
   cfg.quietOn     = prefs.getBool("qOn", false);
@@ -658,6 +664,8 @@ void saveSettings() {
   prefs.putString("updPw", cfg.updPw);
   prefs.putString("webPw", cfg.webPw);
   prefs.putUChar("oled", cfg.oled);
+  prefs.putBool("oledAuto", cfg.oledAuto);
+  prefs.putBool("wifiOk", cfg.wifiProven);
   prefs.putBool("flip", cfg.flip);
   prefs.putUChar("bright", cfg.bright);
   prefs.putBool("qOn", cfg.quietOn);
@@ -862,12 +870,13 @@ void vibeLoop() {
 // =====================================================================
 //  Display, Helligkeit, Ruhemodus
 // =====================================================================
-uint8_t probeOled() {
-  Wire.begin(PIN_SDA, PIN_SCL);
+uint8_t probeOled(bool start = true) {
+  if (start) Wire.begin(PIN_SDA, PIN_SCL);
   const uint8_t cand[] = {OLED_ADDR, 0x3C, 0x3D};
-  for (uint8_t a : cand) {
-    Wire.beginTransmission(a);
-    if (Wire.endTransmission() == 0) return a;
+  for (uint8_t i = 0; i < 3; i++) {
+    if (i && cand[i] == cand[0]) continue;
+    Wire.beginTransmission(cand[i]);
+    if (Wire.endTransmission() == 0) return cand[i];
   }
   return 0;
 }
@@ -876,6 +885,33 @@ uint8_t  oledAddr = OLED_ADDR;
 bool     panelOff = false;          // Display per Power-Save aus (Ruhemodus "Display aus")
 uint8_t  dimMask = 0;               // Software-Dimmung (nur 1,3"): 0 aus, 1 = 50 %, 2 = 25 % der Pixel
 uint32_t healAt = 0, lastReinit = 0, lastI2CCheck = 0;
+
+// Fehlt das Display (lose, falsch gesteckt, defekt), dauert jede I2C-Übertragung bis zu 50 ms. Ein Bild
+// bräuchte dann Sekunden, und WLAN, Dashboard und Touch kämen kaum an die Reihe. Darum werden die Daten
+// in dem Fall gar nicht erst gesendet: TeddyBuddy läuft ohne Bild normal weiter.
+bool oledFound = false;
+u8x8_msg_cb oledByteCb = nullptr;
+uint8_t oledNoSend(u8x8_t*, uint8_t, uint8_t, void*) { return 1; }
+void oledGate(bool found) {
+  oledFound = found;
+  d->getU8x8()->byte_cb = found ? oledByteCb : oledNoSend;
+}
+
+// Controller am Statusbyte erkennen (untere 4 Bit), Verfahren wie bei Meshtastic.
+// 1 = SH1106 (1,3"), 0 = SSD1306 (0,96"), -1 = nicht eindeutig
+int detectOled(uint8_t addr) {
+  int prev = -1;
+  for (uint8_t k = 0; k < 5; k++) {
+    Wire.beginTransmission(addr);
+    Wire.write(0x00);
+    if (Wire.endTransmission() != 0 || Wire.requestFrom((int)addr, 1) != 1) return -1;
+    int v = Wire.read() & 0x0F;
+    if (v == prev) return (v == 0x08 || v == 0x00) ? 1 : (v >= 0x03 && v <= 0x07) ? 0 : -1;
+    prev = v;
+    delay(2);
+  }
+  return -1;
+}
 
 // Helligkeit in % setzen.
 //  0,96" SSD1306: unter ~15 % zusätzlich Precharge/VCOMH absenken (funktioniert dort gut).
@@ -935,7 +971,7 @@ void displayReinit() {
 // Hat der Controller durch einen Spannungseinbruch seine Einstellungen verloren, ist er danach wieder da –
 // war alles in Ordnung, sieht man nichts (kein Aufblitzen, kein Helligkeitssprung).
 void displayHeal() {
-  if (!d) return;
+  if (!d || !oledFound) return;
   uint8_t contrast = map(max(panelLevel, 1), 1, 100, 1, 255);
   d->sendF("cacacaccacacacacacccc", 0xD5, 0x80, 0xA8, 0x3F, 0xD3, 0x00, 0x40, 0x20, 0x00,
            0xDA, 0x12, 0x81, contrast, 0xD9, 0xF1, 0xDB, 0x40, 0x2E, 0xA4, 0xA6, panelOff ? 0xAE : 0xAF);
@@ -984,42 +1020,74 @@ void sh1106Check(const char* why) {
   if (!lastLog || since(lastLog) > 60000) { lastLog = millis(); pwarn("[OLED] Display war aus%s - wieder an (%lu x)", why, (unsigned long)oledHeals); }
 }
 
+void oledStart();
 void displayHealth() {
   if (mode == M_UPDATE || !d) return;
   if (healAt && (int32_t)(millis() - healAt) >= 0) {   // nach Ton/Vibration
     healAt = 0;
-    if (cfg.oled == 1) sh1106Check(" (nach Ton/Vibration)");
+    if (cfg.oled == 1 && oledFound) sh1106Check(" (nach Ton/Vibration)");
   }
-  if (since(lastI2CCheck) > 2000) {                    // antwortet das Display noch?
+  if (since(lastI2CCheck) > (oledFound ? 2000 : 5000)) {   // antwortet das Display noch / wieder?
     lastI2CCheck = millis();
-    Wire.beginTransmission(oledAddr);
-    if (Wire.endTransmission() != 0) {
-      perr("[OLED] keine Antwort - I2C und Display neu starten");
+    uint8_t a = probeOled(false);
+    if (!a && oledFound) {                             // Bus kann hängen: einmal neu starten
       Wire.end();
-      Wire.begin(PIN_SDA, PIN_SCL);
-      d->begin();
-      displayReinit();
-      if (!panelOff) d->sendBuffer();
+      a = probeOled();
+      if (!a) {
+        perr("[OLED] keine Antwort - laufe ohne Bild weiter, Verkabelung prüfen");
+        oledGate(false);
+        return;
+      }
       oledHeals++;
-    } else if (cfg.oled == 1 && since(lastReinit) > 3000) {
+      oledStart();
+    } else if (a && !oledFound) {                      // (wieder) da
+      oledAddr = a;
+      int t = cfg.oledAuto ? detectOled(a) : -1;
+      if (t >= 0 && t != cfg.oled) {
+        cfg.oled = t; saveSettings();
+        plog("[OLED] anderes Display erkannt - Neustart");
+        delay(100); safeRestart();
+      }
+      plog("[OLED] gefunden (0x%02X)", a);
+      oledStart();
+    } else if (a && cfg.oled == 1 && since(lastReinit) > 3000) {
       lastReinit = millis();
       sh1106Check("");                                 // regelmäßig nur nachsehen – kein Senden, kein Flackern
     }
   }
 }
 
+// Display (neu) starten: Übertragung freigeben, Controller einrichten, aktuelles Bild senden
+void oledStart() {
+  oledGate(true);
+  d->setI2CAddress(oledAddr * 2);
+  uint8_t keep[1024]; memcpy(keep, d->getBufferPtr(), sizeof(keep));   // begin() leert den Bildspeicher
+  d->begin();
+  displayReinit();
+  memcpy(d->getBufferPtr(), keep, sizeof(keep));
+  if (!panelOff) d->sendBuffer();
+}
+
 void initDisplay() {
   uint8_t addr = probeOled();
-  plog("[OLED] Typ: %s, I2C-Adresse: 0x%02X%s\n",
-                cfg.oled ? "1,3\" SH1106" : "0,96\" SSD1306", addr ? addr : OLED_ADDR, addr ? "" : " (nicht gefunden)");
-  if (!addr) addr = OLED_ADDR;
+  bool found = addr != 0;
+  if (!found) addr = OLED_ADDR;
+  if (found && cfg.oledAuto) {
+    int t = detectOled(addr);
+    if (t >= 0) cfg.oled = t;
+    plog("[OLED] Erkennung: %s", t < 0 ? "nicht eindeutig" : t ? "SH1106" : "SSD1306");
+  }
+  if (found) plog("[OLED] Typ: %s, I2C-Adresse: 0x%02X", cfg.oled ? "1,3\" SH1106" : "0,96\" SSD1306", addr);
+  else perr("[OLED] kein Display gefunden (SDA=GPIO%d, SCL=GPIO%d) - laufe ohne Bild weiter", PIN_SDA, PIN_SCL);
   oledAddr = addr;
   if (cfg.oled == 1) d = new U8G2_SH1106_128X64_NONAME_F_HW_I2C(U8G2_R0, U8X8_PIN_NONE, PIN_SCL, PIN_SDA);
   else               d = new U8G2_SSD1306_128X64_NONAME_F_HW_I2C(U8G2_R0, U8X8_PIN_NONE, PIN_SCL, PIN_SDA);
+  oledByteCb = d->getU8x8()->byte_cb;
+  oledGate(found);
   d->setI2CAddress(addr * 2);
   d->setBusClock(OLED_I2C_HZ);
   d->begin();
-  if (cfg.oled == 1) {                                  // kann das Display seinen Status melden? (einmal beim Start testen)
+  if (cfg.oled == 1 && found) {                                  // kann das Display seinen Status melden? (einmal beim Start testen)
     d->setPowerSave(1); delay(5); int off = oledStatus();
     d->setPowerSave(0); delay(5); int on = oledStatus();
     oledStatusMode = (off >= 0 && on >= 0 && (off & 0x40) && !(on & 0x40)) ? 1 : 2;
@@ -4123,14 +4191,31 @@ bool authOk() {                                // false = Anmeldung angefordert 
   server.requestAuthentication(BASIC_AUTH, DEVICE_NAME, "{\"ok\":false,\"err\":\"Anmeldung erforderlich\"}");
   return false;
 }
+// Fremde Webseiten sollen TeddyBuddy nicht heimlich steuern können: Schickt der Browser eine Herkunft (Origin) mit,
+// muss sie zur eigenen Adresse passen. Skripte (curl, Home Assistant …) senden keine und gehen weiterhin.
+bool originOk() {
+#if WEB_CORS
+  return true;
+#else
+  if (!server.hasHeader("Origin")) return true;
+  String o = server.header("Origin");
+  if (!o.length()) return true;
+  int k = o.indexOf("://");
+  return k > 0 && o.substring(k + 3).equalsIgnoreCase(server.hostHeader());
+#endif
+}
+bool allowed() {
+  if (!originOk()) { server.send(403, "application/json", "{\"ok\":false,\"err\":\"fremde Webseite\"}"); return false; }
+  return authOk();
+}
 void webOn(const char* uri, WebServer::THandlerFunction fn) {
-  server.on(uri, [fn]() { if (authOk()) fn(); });
+  server.on(uri, [fn]() { if (allowed()) fn(); });
 }
 void webOn(const char* uri, HTTPMethod m, WebServer::THandlerFunction fn) {
-  server.on(uri, m, [fn]() { if (authOk()) fn(); });
+  server.on(uri, m, [fn]() { if (allowed()) fn(); });
 }
 void webOn(const char* uri, HTTPMethod m, WebServer::THandlerFunction fn, WebServer::THandlerFunction up) {
-  server.on(uri, m, [fn]() { if (authOk()) fn(); }, up);
+  server.on(uri, m, [fn]() { if (allowed()) fn(); }, up);
 }
 
 bool updPwOk() { return !cfg.updPw.length() || server.arg("pw") == cfg.updPw; }
@@ -4140,8 +4225,9 @@ void handleUpdateUpload() {
   if (up.status == UPLOAD_FILE_START) {
     updErr = ""; updOk = false; updPct = 0; updDone = 0;
     updSize = server.hasArg("size") ? server.arg("size").toInt() : 0;
-    mode = M_UPDATE; quietScreen = false;
+    if (!originOk()) { updErr = "fremde Webseite"; return; }
     if (!webAuthed()) { updErr = "Nicht angemeldet"; return; }
+    mode = M_UPDATE; quietScreen = false;
     if (!updPwOk()) { updErr = "Falsches Passwort"; return; }
     if (!otaPossible()) { updErr = "Kein Update-Bereich: einmal per USB mit 'Minimal SPIFFS (1.9MB APP with OTA/128KB SPIFFS)' flashen"; return; }
     plog("[Update] Start: %s (%lu Bytes)\n", up.filename.c_str(), (unsigned long)updSize);
@@ -4217,9 +4303,11 @@ void startMdns() {
   startArduinoOta();
 }
 
+bool setOledChoice(int v);
 void startPortal() {
   if (portalActive) return;
   plog("[WLAN] Starte Setup-Portal");
+  if (!wifiOk()) { WiFi.setAutoReconnect(false); WiFi.disconnect(); }   // ständige Verbindungsversuche stören das Setup-WLAN
   WiFi.mode(WIFI_AP_STA);
   if (strlen(AP_PASS) >= 8) WiFi.softAP(AP_SSID, AP_PASS); else WiFi.softAP(AP_SSID);
 #if WIFI_TXPOWER_FIX
@@ -4242,6 +4330,7 @@ void stopPortal() {
   WiFi.softAPdisconnect(true);
   WiFi.mode(WIFI_STA);
   portalActive = false;
+  WiFi.setAutoReconnect(true);
   if (cfg.ssid.length()) WiFi.begin(cfg.ssid.c_str(), cfg.pass.c_str());
   setEmotion(E_NEUTRAL, 0);
 }
@@ -4262,6 +4351,11 @@ void drawPortal() {
 
 void wifiPrepare();
 void wifiBegin();
+void wifiMarkProven() {
+  if (cfg.wifiProven) return;
+  cfg.wifiProven = true;
+  prefs.begin("teddybuddy", false); prefs.putBool("wifiOk", true); prefs.end();
+}
 
 bool connectWifi() {
   if (!cfg.ssid.length()) return false;
@@ -4376,6 +4470,7 @@ void wifiOnReconnected() {
     server.begin();
     if (otaStarted) { ArduinoOTA.end(); otaStarted = false; }
   }
+  wifiMarkProven();
   startMdns();                            // startet auch Arduino-OTA neu
   wxForce = true;
   dnsFails = 0;
@@ -4420,6 +4515,8 @@ void handleStatus() {
   j += ",\"cycle\":" + String(cfg.cycleMode);
   j += ",\"bright\":" + String(panelLevel);
   j += ",\"oled\":" + String(cfg.oled);
+  j += ",\"oled_auto\":" + String(cfg.oledAuto ? "true" : "false") + ",\"oled_ok\":" + String(oledFound ? "true" : "false");
+  j += ",\"wifi_fail\":" + String(cfg.ssid.length() && !cfg.wifiProven ? "true" : "false");
   j += ",\"uptime\":" + String(millis() / 1000);
   j += ",\"heap\":" + String(ESP.getFreeHeap());
   j += ",\"ota\":" + String(otaPossible() ? "true" : "false");
@@ -4457,7 +4554,7 @@ void handleGetSettings() {
   j += ",\"host\":\"" + jsonEsc(cfg.host) + "\"";
   j += ",\"city\":\"" + jsonEsc(cfg.city) + "\"";
   j += ",\"tz\":\"" + jsonEsc(cfg.tz) + "\"";
-  j += ",\"oled\":" + String(cfg.oled);
+  j += ",\"oled\":" + String(cfg.oledAuto ? 2 : cfg.oled);
   j += ",\"flip\":" + String(B(cfg.flip));
   j += ",\"bright\":" + String(cfg.bright);
   j += ",\"quiet_on\":" + String(B(cfg.quietOn));
@@ -4524,6 +4621,14 @@ bool argBool(const char* k, bool& v) {
   return true;
 }
 
+// 0 = 0,96", 1 = 1,3", 2 = automatisch erkennen. true = geändert (Neustart nötig)
+bool setOledChoice(int v) {
+  bool a = v == 2; uint8_t o = a ? cfg.oled : v == 1 ? 1 : 0;
+  bool ch = a != cfg.oledAuto || o != cfg.oled;
+  cfg.oledAuto = a; cfg.oled = o;
+  return ch;
+}
+
 void handleSaveSettings() {
   bool restart = false, mdnsChange = false;
   if (server.hasArg("host")) {
@@ -4531,8 +4636,7 @@ void handleSaveSettings() {
     if (h != cfg.host) { cfg.host = h; mdnsChange = true; }
   }
   if (server.hasArg("oled")) {
-    uint8_t o = server.arg("oled").toInt() == 1 ? 1 : 0;
-    if (o != cfg.oled) { cfg.oled = o; restart = true; }
+    if (setOledChoice(server.arg("oled").toInt())) restart = true;
   }
   if (argBool("flip", cfg.flip)) d->setFlipMode(cfg.flip ? 1 : 0);
   if (server.hasArg("bright")) cfg.bright = constrain(server.arg("bright").toInt(), 1, 100);
@@ -4635,8 +4739,9 @@ void handleWifiSave() {
   if (pass.length() && pass.length() < 8) { sendJson("{\"ok\":false,\"err\":\"Passwort muss mind. 8 Zeichen haben\"}", 400); return; }
   cfg.ssid = ssid;
   cfg.pass = pass;
+  cfg.wifiProven = false;
   if (server.hasArg("host")) cfg.host = sanitizeHost(server.arg("host"));
-  if (server.hasArg("oled")) cfg.oled = server.arg("oled").toInt() == 1 ? 1 : 0;
+  if (server.hasArg("oled")) setOledChoice(server.arg("oled").toInt());
   String wp = server.arg("webpw");
   if (wp.length() && (wp.length() < 4 || wp.length() > 32)) { sendJson("{\"ok\":false,\"err\":\"Dashboard-Passwort: 4 bis 32 Zeichen\"}", 400); return; }
   if (wp.length()) cfg.webPw = wp;                       // leer = unverändert (bei Ersteinrichtung: keins)
@@ -4802,11 +4907,25 @@ void clockArgs() {
 uint32_t argMs(uint32_t def) { return server.hasArg("ms") ? (uint32_t)server.arg("ms").toInt() : def; }
 
 void setupServer() {
+#if WEB_CORS
   server.enableCORS(true);
+#endif
+  static const char* HDR[] = {"Origin"};
+  server.collectHeaders(HDR, 1);
   webOn("/", HTTP_GET, handleRoot);
   webOn("/dashboard", HTTP_GET, []() { server.send_P(200, "text/html", DASH_HTML); });
   webOn("/setup", HTTP_GET, []() { server.send_P(200, "text/html", PORTAL_HTML); });
   webOn("/api/status", HTTP_GET, handleStatus);
+  webOn("/faces.png", HTTP_GET, []() {
+    server.sendHeader("Cache-Control", "max-age=604800");
+    server.send_P(200, "image/png", (const char*)FACES_PNG, sizeof(FACES_PNG));
+  });
+  // Aktuelles Displaybild: 1024 Byte, 8 Zeilen zu je 128 Spalten, Bit 0 = oben
+  webOn("/api/screen", HTTP_GET, []() {
+    static const uint8_t dark[1024] = {0};
+    server.sendHeader("Cache-Control", "no-store");
+    server.send_P(200, "application/octet-stream", (const char*)(panelOff ? dark : d->getBufferPtr()), 1024);
+  });
   webOn("/api/settings", HTTP_GET, handleGetSettings);
   webOn("/api/settings", HTTP_POST, handleSaveSettings);
   webOn("/api/scan", HTTP_GET, handleScan);
@@ -4932,7 +5051,7 @@ void setupServer() {
     if (id < 0 || id >= MELODY_COUNT) { sendJson("{\"ok\":false,\"err\":\"unbekannter Ton\"}", 400); return; }
     playMelody(id, 1); sendOk();
   });
-  webOn("/api/portal",  []() { sendOk(); startPortal(); });
+  webOn("/api/portal", HTTP_POST, []() { sendOk(); startPortal(); });
   webOn("/api/webpw", HTTP_POST, []() {                    // Dashboard-Passwort setzen (leer = entfernen)
     String pw = server.arg("pw");
     if (pw.length() && (pw.length() < 4 || pw.length() > 32)) { sendJson("{\"ok\":false,\"err\":\"Passwort: 4 bis 32 Zeichen\"}", 400); return; }
@@ -4941,10 +5060,10 @@ void setupServer() {
     sendOk();
   });
   webOn("/api/update", HTTP_POST, handleUpdateDone, handleUpdateUpload);
-  webOn("/api/restart", []() { plog("[System] Neustart per Dashboard"); sendOk(); restartAt = millis() + 500; });
+  webOn("/api/restart", HTTP_POST, []() { plog("[System] Neustart per Dashboard"); sendOk(); restartAt = millis() + 500; });
   webOn("/api/log", handleLog);
   webOn("/api/fuel", handleFuel);
-  webOn("/api/reset",   []() {
+  webOn("/api/reset", HTTP_POST, []() {
     sendOk();
     factoryReset();
     showMsg("Zurückgesetzt", "Neustart...", "", 3000);
@@ -5033,22 +5152,33 @@ void handleSerialCmd(String line) {
   else if (cmd == "spruch") { if (arg == "show" || arg == "zeigen") spShow(); else Serial.println(spruchHeute()); return; }
   else if (cmd == "oled" || cmd == "display") {           // Display-Typ umschalten (gespeichert, Neustart)
     String a = arg; a.replace(",", "."); a.replace("\"", ""); a.replace(" ", ""); a.toLowerCase();
-    int o = (a == "0.96" || a == "096" || a == "0" || a == "ssd1306") ? 0 : (a == "1.3" || a == "13" || a == "1" || a == "sh1106") ? 1 : -1;
+    int o = (a == "0.96" || a == "096" || a == "0" || a == "ssd1306") ? 0 : (a == "1.3" || a == "13" || a == "1" || a == "sh1106") ? 1 : a.startsWith("auto") ? 2 : -1;
     if (o < 0) {
-      Serial.printf("Display: %s\nUmschalten: oled 0.96 | oled 1.3\n", cfg.oled ? "1,3\" SH1106" : "0,96\" SSD1306");
+      Serial.printf("Display: %s%s, %s\nUmschalten: oled auto | oled 0.96 | oled 1.3\n", cfg.oled ? "1,3\" SH1106" : "0,96\" SSD1306",
+                    cfg.oledAuto ? " (automatisch)" : "", oledFound ? "gefunden" : "NICHT gefunden");
       return;
     }
-    if (o != cfg.oled) { cfg.oled = o; saveSettings(); }
-    plog("[OLED] Display-Typ per USB auf %s gesetzt - Neustart\n", o ? "1,3\" SH1106" : "0,96\" SSD1306");
+    if (setOledChoice(o)) saveSettings();
+    plog("[OLED] Display-Typ per USB auf %s gesetzt - Neustart\n", o == 2 ? "automatisch" : o ? "1,3\" SH1106" : "0,96\" SSD1306");
     Serial.println("OK - Neustart");
     Serial.flush(); delay(200); safeRestart();
+    return;
+  }
+  else if (cmd == "wlan" || cmd == "wifi") {              // WLAN ohne Setup-Portal setzen: wlan Name;Passwort
+    int c = arg.indexOf(';');
+    String n = c < 0 ? arg : arg.substring(0, c), pw = c < 0 ? String("") : arg.substring(c + 1);
+    n.trim();
+    if (!n.length() || n.length() > 32 || (pw.length() && pw.length() < 8)) { Serial.println("ERR wlan <Name>;<Passwort, mind. 8 Zeichen>"); return; }
+    cfg.ssid = n; cfg.pass = pw; cfg.wifiProven = false; saveSettings();
+    Serial.println("OK - Neustart"); Serial.flush(); delay(200); safeRestart();
     return;
   }
   else if (cmd == "portal") startPortal();
   else if (cmd == "restart") safeRestart();
   else if (cmd == "status") {
-    Serial.printf("mode=%s emotion=%s ip=%s host=%s.local quiet=%d bright=%d\n", MODE_NAMES[mode], EMO_NAMES[emo],
-                  WiFi.localIP().toString().c_str(), cfg.host.c_str(), quietNow, panelLevel);
+    Serial.printf("fw=%s mode=%s emotion=%s ip=%s host=%s.local quiet=%d bright=%d display=%s wlan=%s portal=%d\n", FW_VERSION, MODE_NAMES[mode],
+                  EMO_NAMES[emo], WiFi.localIP().toString().c_str(), cfg.host.c_str(), quietNow, panelLevel,
+                  oledFound ? "ok" : "fehlt", wifiOk() ? "ok" : "nein", portalActive);
     return;
   }
   else if (cmd == "help") {
@@ -5058,7 +5188,8 @@ void handleSerialCmd(String line) {
     Serial.println("         alarm [stop|snooze|test <i>|event <i>] | sound <0-10>");
     Serial.println("         passwort <neu> | passwort aus   (Dashboard, Benutzer admin)");
     Serial.println("         spruch | spruch zeigen   (Spruch des Tages)");
-    Serial.println("         oled 0.96 | oled 1.3   (Display-Typ umschalten, startet neu)");
+    Serial.println("         oled auto | oled 0.96 | oled 1.3   (Display-Typ, startet neu)");
+    Serial.println("         wlan <Name>;<Passwort>   (WLAN setzen, startet neu)");
     Serial.print("Emotionen:");
     for (int i = 0; i < E_COUNT; i++) { Serial.print(' '); Serial.print(EMO_NAMES[i]); }
     Serial.println();
@@ -5119,6 +5250,7 @@ void render(uint32_t now) {
 }
 
 void bootAnimation() {
+  if (!oledFound) { playNotes(SND_BOOT, 2); return; }
   for (int i = 0; i <= 12; i++) {
     d->clearBuffer();
     float h = 2 + i * 2.0f;
@@ -5138,6 +5270,9 @@ void bootAnimation() {
 // =====================================================================
 void setup() {
   Serial.begin(115200);
+#if ARDUINO_USB_CDC_ON_BOOT
+  Serial.setTxTimeoutMs(20);                              // liest am PC niemand mit, nicht lange warten
+#endif
   delay(50);
   Serial.println();
   logInit();
@@ -5170,9 +5305,13 @@ void setup() {
   if (!cfg.ssid.length()) {
     startPortal();
   } else if (connectWifi()) {
+    wifiMarkProven();
     plog("[WLAN] Verbunden: %s  IP %s\n", cfg.ssid.c_str(), WiFi.localIP().toString().c_str());
     startMdns();
     showMsg("Verbunden!", WiFi.localIP().toString(), cfg.host + ".local", 4000);
+  } else if (!cfg.wifiProven) {            // neue Zugangsdaten haben noch nie geklappt: wohl vertippt
+    perr("[WLAN] '%s' klappt nicht (Grund %d) - Setup-Portal bleibt offen", cfg.ssid.c_str(), wifiLastReason);
+    startPortal();
   } else {
     perr("[WLAN] Verbindung fehlgeschlagen - Offline-Modus");
     showMsg("Offline-Modus", "WLAN nicht erreichbar", "5 s halten = Setup", 4000);

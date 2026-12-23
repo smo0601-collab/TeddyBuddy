@@ -71,7 +71,7 @@ const char PORTAL_HTML[] PROGMEM = R"HTML(<!doctype html><html lang="de"><head><
 <style>)HTML" TB_CSS R"HTML(main{max-width:480px;grid-template-columns:1fr}</style></head><body>
 <header><div class="logo"><svg viewBox="0 0 64 60" aria-hidden="true"><circle cx="13" cy="13" r="10" fill="#8fdccf"/><circle cx="51" cy="13" r="10" fill="#8fdccf"/><circle cx="13" cy="13" r="5.5" fill="#c9b8f0"/><circle cx="51" cy="13" r="5.5" fill="#c9b8f0"/><rect x="5" y="9" width="54" height="48" rx="21" fill="#8fdccf"/><rect x="12" y="18" width="40" height="29" rx="10" fill="#c9b8f0"/><rect x="15" y="21" width="34" height="23" rx="7.5" fill="#1a1d2b"/><rect class="eye" x="22" y="26" width="5.5" height="8" rx="2.75" fill="#6ee6f5"/><rect class="eye" x="36.5" y="26" width="5.5" height="8" rx="2.75" fill="#6ee6f5"/><path d="M28.5 38.5q3.5 3 7 0" stroke="#6ee6f5" stroke-width="2" fill="none" stroke-linecap="round"/></svg></div><div><h1>Hallo, ich bin TeddyBuddy!</h1><div class="sub">🐾 Lass uns mein WLAN einrichten</div></div></header>
 <main><div class="card">
-<h2>Mit welchem WLAN soll ich mich verbinden?</h2>
+<div id="fail" style="display:none;margin-bottom:16px;padding:12px 14px;border-radius:14px;background:rgba(224,96,79,.12);color:var(--warn);font-weight:600"></div><h2>Mit welchem WLAN soll ich mich verbinden?</h2>
 <div class="flex"><button class="btn" id="scanBtn" type="button" onclick="scan()">WLAN suchen</button><span class="hint" id="scanInfo"></span></div>
 <div id="nets"></div>
 <form id="f">
@@ -81,7 +81,7 @@ const char PORTAL_HTML[] PROGMEM = R"HTML(<!doctype html><html lang="de"><head><
 <h2 style="margin-top:22px">Wie soll ich heißen?</h2>
 <label>Name im Netzwerk (.local)</label><input type="text" name="host" id="host" placeholder="teddybuddy">
 <div class="hint">Danach erreichbar unter <b id="hostUrl">http://teddybuddy.local</b></div>
-<label>Display-Typ</label><select name="oled" id="oled"><option value="0">0,96" OLED I2C (SSD1306)</option><option value="1">1,3" OLED I2C (SH1106)</option></select>
+<label>Display-Typ</label><select name="oled" id="oled"><option value="2" selected>automatisch erkennen</option><option value="0">0,96" OLED I2C (SSD1306)</option><option value="1">1,3" OLED I2C (SH1106)</option></select>
 <h2 style="margin-top:22px">Passwort für meine Seite <span style="font-weight:500;color:var(--mut)">(optional)</span></h2>
 <label>Benutzer</label><input type="text" value="admin" readonly style="opacity:.7">
 <label>Passwort</label><input type="password" name="webpw" id="webpw" maxlength="32" autocomplete="new-password" placeholder="leer = kein Passwort">
@@ -104,6 +104,7 @@ function upd(){const h=($('#host').value||'teddybuddy').toLowerCase().replace(/[
 $('#host').oninput=upd;
 fetch('/api/settings').then(r=>r.json()).then(s=>{$('#host').value=s.host||'teddybuddy';$('#oled').value=s.oled;if(s.ssid)$('#ssid').value=s.ssid;upd();
  if(s.web_pw){$('#webpw').placeholder='leer = bisheriges Passwort behalten';$('#wpHint').innerHTML='Es ist bereits ein Passwort gesetzt. Ein neues eintragen, um es zu ändern (z.&nbsp;B. wenn du es vergessen hast).';$('#wpClearRow').style.display=''}}).catch(()=>{});
+fetch('/api/status').then(r=>r.json()).then(s=>{if(s.wifi_fail){$('#fail').textContent='Das letzte WLAN hat nicht geklappt. Meist ist das Passwort vertippt oder es ist ein reines 5-GHz-Netz. TeddyBuddy braucht 2,4 GHz.';$('#fail').style.display=''}}).catch(()=>{});
 $('#webpw').oninput=function(){if(this.value&&this.value.length<4)this.setCustomValidity('mindestens 4 Zeichen');else this.setCustomValidity('')};
 $('#f').onsubmit=async e=>{e.preventDefault();try{const r=await fetch('/api/wifi',{method:'POST',body:new URLSearchParams(new FormData($('#f')))});const j=await r.json();
  if(j.ok){$('#done').style.display='';$('#doneTxt').innerHTML='TeddyBuddy startet neu und verbindet sich mit <b>'+$('#ssid').value.replace(/</g,'&lt;')+'</b>.<br><br>Verbinde dein Handy/PC wieder mit deinem normalen WLAN und öffne <b>http://'+j.host+'.local</b> oder die IP, die auf dem Display angezeigt wird.';$('#f').style.display='none'}else toast(j.err||'Fehler',1)}catch(e){toast('Fehler',1)}};
@@ -126,9 +127,15 @@ scan();
 .savebar{display:none;position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:8;background:var(--text);color:var(--bg);border:0;border-radius:999px;padding:7px 7px 7px 20px;gap:8px;align-items:center;box-shadow:0 14px 34px -10px rgba(40,30,60,.55);width:min(560px,calc(100% - 32px))}
 .savebar span{flex:1;font-size:14px;font-weight:700}.savebar .btn:not(.pri){background:transparent;color:var(--bg);box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--bg) 40%,transparent)}.savebar.show{display:flex}
 .emo{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(98px,1fr))}
-.emo .btn{flex-direction:column;gap:4px;padding:12px 6px 10px;border-radius:18px;white-space:normal;text-align:center;line-height:1.15;font-size:12.5px;background:var(--bg)}.emo .btn i{font-style:normal;font-size:28px;line-height:1;transition:transform .15s}.emo .btn:hover i{transform:scale(1.15) rotate(-6deg)}
+.emo .btn{flex-direction:column;gap:7px;padding:9px 9px 10px;border-radius:18px;white-space:normal;text-align:center;line-height:1.15;font-size:12.5px;background:var(--bg)}
+.fc{display:block;width:100%;aspect-ratio:2;border-radius:11px;background:#10131d url(/faces.png) 0 0/100% auto;image-rendering:pixelated;flex:none}.emo .ck .fc{width:58px;border-radius:7px}.emo .btn:hover .fc{box-shadow:0 0 0 3px var(--lav)}
+@media(min-width:1040px){.panel[data-p=start] .st{grid-row:span 2}}
+.bearface{position:relative;max-width:330px;margin:20px auto 0;padding:20px;border-radius:44% 44% 40% 40%/52% 52% 44% 44%;background:#8fdccf}
+.bearface:before,.bearface:after{content:"";position:absolute;top:-15px;width:58px;height:58px;border-radius:50%;background:radial-gradient(circle,#c9b8f0 0 48%,#8fdccf 50%);z-index:0}.bearface:before{left:8px}.bearface:after{right:8px}
+.bearface canvas{position:relative;z-index:1;display:block;width:100%;border:9px solid #c9b8f0;border-radius:26px;background:#10131d;image-rendering:pixelated;box-sizing:border-box}
+.plates{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(92px,1fr))}.plates .btn{flex-direction:column;gap:6px;border-radius:18px;padding:12px 6px;white-space:normal;font-size:12.5px;background:var(--bg)}.plates i{font-style:normal;display:flex;align-items:center;justify-content:center;width:50px;height:50px;border-radius:50%;background:#fff;box-shadow:inset 0 -3px 0 #e9e2f7,0 2px 6px rgba(80,60,110,.18);font-size:24px}
 .speed{display:flex;align-items:center;gap:10px}.speed b{min-width:24px;text-align:right}
-.ck{display:flex;align-items:center;gap:7px;padding:9px 12px;border:0;border-radius:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;font-size:13px;background:var(--card2);user-select:none}
+.ck{display:flex;align-items:center;gap:7px;padding:9px 12px;border:0;border-radius:14px;line-height:1.15;cursor:pointer;font-size:13px;background:var(--card2);user-select:none}
 .ck input{accent-color:var(--acc);margin:0}
 .bar{height:10px;border-radius:6px;background:var(--bg);border:2px solid var(--line);overflow:hidden;margin-top:10px}.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
 .warn{border:0;background:color-mix(in srgb,var(--warn) 12%,transparent);color:var(--warn);border-radius:14px;padding:10px;font-size:12.5px;margin-top:8px}
@@ -178,7 +185,10 @@ const char DASH_HTML[] PROGMEM = R"HTML(<!doctype html><html lang="de"><head><me
 
 <!-- ============ START ============ -->
 <section class="panel" data-p="start">
-<div class="card"><h2>Status</h2><div class="kv">
+<div class="card wide warn" id="noOled" style="display:none;margin:0"><b>Ich finde mein Display nicht.</b> USB abziehen und die vier Kabel prüfen: VCC an 3V3, GND an GND, SDA an GPIO 8, SCL an GPIO 9. Es zählt der Aufdruck auf der Platine. Danach erkenne ich es von selbst.</div>
+<div class="card" id="liveCard"><h2>Das zeige ich gerade</h2><div class="bearface"><canvas id="live" width="128" height="64" role="img" aria-label="Aktuelles Displaybild"></canvas></div>
+<div class="seg" style="margin-top:14px"><button class="btn" onclick="act('/api/tap',1)">Tippen</button><button class="btn" onclick="act('/api/double',1)">2×</button><button class="btn" onclick="quiet('toggle')">3×</button><button class="btn" onclick="act('/api/long',1)">Halten</button></div></div>
+<div class="card st"><h2>Status</h2><div class="kv">
 <b>Modus</b><span id="s_mode">–</span><b>Emotion</b><span id="s_emo">–</span><b>Uhrzeit</b><span id="s_time">–</span>
 <b>Wetter</b><span id="s_wx">–</span><b>Ruhemodus</b><span id="s_quiet">–</span><b>Helligkeit</b><span id="s_br">–</span>
 <b>Nächster Wecker</b><span id="s_al">–</span><b>Auto-Wechsel</b><span id="s_cy">–</span><b>WLAN</b><span id="s_wifi">–</span><b>Laufzeit</b><span id="s_up">–</span><b>Seit Start</b><span id="s_err">–</span></div></div>
@@ -201,6 +211,8 @@ const char DASH_HTML[] PROGMEM = R"HTML(<!doctype html><html lang="de"><head><me
 <section class="panel" data-p="face">
 <div class="card wide"><h2>Emotionen</h2><div class="emo" id="emos"></div>
 <div class="row" style="margin-top:6px"><div><label>Dauer</label><select id="emoMs"><option value="4000">4 Sekunden</option><option value="10000" selected>10 Sekunden</option><option value="60000">1 Minute</option><option value="0">dauerhaft</option></select></div><div></div></div></div>
+<div class="card wide"><h2>Welche Bauchplatte trage ich?</h2><div class="plates" id="plates"></div>
+<p class="hint">Passend zur Platte zeige ich im Leerlauf ab und zu eine andere Laune. Feinheiten kannst du unten bei „Automatischer Wechsel“ ändern.</p></div>
 <div class="card wide"><h2>Automatischer Wechsel</h2>
 <div class="row3" style="grid-template-columns:1.3fr 1fr 1.3fr">
 <div><label>Modus</label><select id="cyMode"><option value="0">Aus</option><option value="1">Durchlauf – eine nach der anderen</option><option value="2">Im Leerlauf – ab und zu eine</option></select></div>
@@ -289,7 +301,7 @@ const char DASH_HTML[] PROGMEM = R"HTML(<!doctype html><html lang="de"><head><me
 <!-- ============ ANZEIGE ============ -->
 <section class="panel" data-p="disp">
 <div class="card"><h2>Display</h2>
-<label>Display-Typ</label><select name="oled"><option value="0">0,96" OLED I2C (SSD1306)</option><option value="1">1,3" OLED I2C (SH1106)</option></select>
+<label>Display-Typ</label><select name="oled"><option value="2">automatisch erkennen</option><option value="0">0,96" OLED I2C (SSD1306)</option><option value="1">1,3" OLED I2C (SH1106)</option></select>
 <div class="hint">Gleiche Verdrahtung. Änderung startet das Gerät neu.</div>
 <label>Helligkeit normal <span id="brV"></span></label><input type="range" name="bright" min="1" max="100" oninput="brV.textContent=this.value+' %'">
 <label class="tg"><span>Um 180° drehen</span><input type="checkbox" name="flip"></label></div>
@@ -407,6 +419,9 @@ Einmal per USB flashen mit:<br>• <b>Board: „ESP32C3 Dev Module“</b> (der E
 <p class="hint">Die Einstellungen (WLAN, Ort, Ruhemodus …) bleiben erhalten. Während des Updates TeddyBuddy nicht ausschalten.
 Auch in der Arduino IDE erscheint TeddyBuddy als Netzwerk-Port (<i>name</i>.local).</p>
 <label>Update-Passwort festlegen (leer = keins)</label><div class="flex" style="flex-wrap:nowrap"><input type="password" id="u_newpw" maxlength="32" autocomplete="new-password"><button class="btn" onclick="setUpdPw()">Setzen</button></div></div>
+<div class="card"><h2>Sichern &amp; Wiederherstellen</h2>
+<p class="hint" style="margin-top:0">Speichert Einstellungen, eigene Sprüche, Wecker und Termine als Datei. WLAN, Passwörter und der Spritpreis-Schlüssel sind aus Sicherheitsgründen nicht dabei.</p>
+<div class="flex"><button class="btn pri" type="button" onclick="bkSave()">Sicherung herunterladen</button><button class="btn" type="button" onclick="$('#bkFile').click()">Wiederherstellen …</button><input type="file" id="bkFile" accept=".json,application/json" style="display:none" onchange="bkLoad(this)"></div></div>
 <div class="card"><h2>Wartung</h2>
 <div class="flex"><button class="btn" onclick="if(confirm('Neu starten?'))act('/api/restart')">Neustart</button>
 <button class="btn" onclick="if(confirm('WLAN-Setup-Portal öffnen? Die Verbindung zum Dashboard geht dabei evtl. verloren.'))act('/api/portal')">Setup-Portal</button>
@@ -434,18 +449,28 @@ function emo(k){act('/api/emotion?name='+k+'&ms='+$('#emoMs').value)}
 
 // ---- Automatischer Wechsel ----
 const FW_EMO=['neutral','serious','sleepy','crying','sad','cute','kissou','mini_love','anime_love','fire','angry','left','right','love','heartbeat','surprised','dizzy','laugh','star','confused','uh'];
+const face=k=>'<span class="fc" style="background-position:0 '+(FW_EMO.indexOf(k)*100/(FW_EMO.length-1))+'%"></span>';
 const CY_NAMES=['Aus','Durchlauf','Im Leerlauf'];let cyMask=0xFFFFFFFF>>>0,cyCur=0;
 function cyBuild(){const box=$('#cyList');box.innerHTML='';EMO.forEach(([k,i,n])=>{const idx=FW_EMO.indexOf(k);if(idx<0)return;
  const l=document.createElement('label');l.className='ck';const on=(cyMask>>>idx)&1;if(!on)l.classList.add('off');
- l.innerHTML='<input type="checkbox"'+(on?' checked':'')+'><i>'+i+'</i>'+n;const c=l.querySelector('input');
+ l.innerHTML='<input type="checkbox"'+(on?' checked':'')+'>'+face(k)+n;const c=l.querySelector('input');
  c.onchange=()=>{cyMask=(c.checked?(cyMask|(1<<idx)):(cyMask&~(1<<idx)))>>>0;l.classList.toggle('off',!c.checked)};box.appendChild(l)})}
 function cyAll(v){cyMask=v?0xFFFFFFFF>>>0:0;cyBuild()}
-function cyFill(s){cyMask=(s.emo_mask>>>0);$('#cyMode').value=s.cycle_mode;$('#cyOrder').value=s.cycle_order;$('#cySec').value=s.cycle_sec;cySecV.textContent=s.cycle_sec+' s';cyLabel();cyBuild()}
+function cyFill(s){cyMask=(s.emo_mask>>>0);$('#cyMode').value=s.cycle_mode;$('#cyOrder').value=s.cycle_order;$('#cySec').value=s.cycle_sec;cySecV.textContent=s.cycle_sec+' s';cyLabel();cyBuild();plateMark()}
 function cyLabel(){$('#cySecL').textContent=$('#cyMode').value==='2'?'Pause im Leerlauf':'Wechsel alle'}
 $('#cyMode').onchange=cyLabel;
 async function cySave(){if(!cyMask&&$('#cyMode').value!=='0'){toast('Bitte mindestens eine Emotion wählen',1);return}
  const p=new URLSearchParams({cycle_mode:$('#cyMode').value,cycle_order:$('#cyOrder').value,cycle_sec:$('#cySec').value,emo_mask:String(cyMask>>>0)});
- try{const j=await (await fetch('/api/settings',{method:'POST',body:p})).json();toast(j.ok?('Auto-Wechsel: '+CY_NAMES[$('#cyMode').value]):'Fehler',!j.ok);poll()}catch(e){toast('Fehler',1)}}
+ try{const j=await (await fetch('/api/settings',{method:'POST',body:p})).json();toast(j.ok?('Auto-Wechsel: '+CY_NAMES[$('#cyMode').value]):'Fehler',!j.ok);plateMark();poll()}catch(e){toast('Fehler',1)}}
+// Bauchplatten: jede bringt ihre eigene Auswahl an Launen mit
+const PLATES=[['Herz','💜','heartbeat',['love','heartbeat','mini_love','anime_love','kissou','cute']],['Regenbogen','🌈','star',['cute','laugh','star','surprised','love','left','right']],
+['Sonne','☀️','laugh',['cute','laugh','star','neutral']],['Kleeblatt','🍀','cute',['cute','star','surprised','laugh','confused']],
+['Mond','🌙','sleepy',['sleepy','neutral','cute','left','right']],['Blitz','⚡','fire',['serious','angry','fire','surprised','dizzy','star']]];
+PLATES.forEach(([n,i,first,list])=>{const b=document.createElement('button');b.className='btn';b.type='button';b.innerHTML='<i>'+i+'</i>'+n;b.onclick=()=>plateSet(n,first,list);$('#plates').appendChild(b)});
+const plateMask=l=>l.reduce((m,k)=>(m|(1<<FW_EMO.indexOf(k)))>>>0,0);
+function plateMark(){[...$('#plates').children].forEach((b,i)=>b.classList.toggle('on',$('#cyMode').value==='2'&&(cyMask>>>0)===plateMask(PLATES[i][3])))}
+async function plateSet(n,first,list){const j=await plPost('/api/settings',{cycle_mode:2,cycle_order:1,emo_mask:String(plateMask(list))});if(!j.ok)return;
+ cyMask=plateMask(list);$('#cyMode').value='2';$('#cyOrder').value='1';cyLabel();cyBuild();plateMark();act('/api/emotion?name='+first+'&ms=5000',1);toast('Bauchplatte: '+n)}
 async function cyToggle(){const r=await act('/api/cycle?mode='+(cyCur?'off':'run'),1);if(r&&r.ok){const j=await r.json();toast(j.cycle?'Durchlauf läuft':'Durchlauf aus');$('#cyMode').value=j.cycle;cyLabel()}}
 
 // ---- Wecker & Termine ----
@@ -564,6 +589,30 @@ async function fuelLoad(refresh){const box=$('#fuelBox');try{const j=await (awai
 async function fuelDel(){if(!confirm('API-Schlüssel entfernen? Die Spritpreise werden dann nicht mehr abgerufen.'))return;
  await fetch('/api/settings',{method:'POST',body:new URLSearchParams({fuel_key:'-'})});toast('Schlüssel entfernt');loadCfg();fuelLoad(0)}
 
+// ---- Sichern & Wiederherstellen ----
+const BK_SKIP=['ssid','web_pw','host','fuel_key_set','fuel_key_end','oled'];
+async function bkSave(){try{const s=await (await fetch('/api/settings',{cache:'no-store'})).json(),p=await (await fetch('/api/alarms',{cache:'no-store'})).json();
+ BK_SKIP.forEach(k=>delete s[k]);const o={typ:'TeddyBuddy-Sicherung',version:1,settings:s,alarms:p.alarms,events:p.events};
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(o,null,1)],{type:'application/json'}));a.download='teddybuddy-sicherung-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}catch(e){toast('Keine Verbindung',1)}}
+async function bkLoad(inp){const f=inp.files[0];inp.value='';if(!f)return;let o;try{o=JSON.parse(await f.text())}catch(e){}
+ if(!o||o.typ!=='TeddyBuddy-Sicherung'||!o.settings){toast('Das ist keine TeddyBuddy-Sicherung',1);return}
+ const al=o.alarms||[],ev=o.events||[];
+ if(!confirm('Sicherung einspielen? Einstellungen sowie alle jetzigen Wecker und Termine werden ersetzt ('+al.length+' Wecker, '+ev.length+' Termine in der Datei).'))return;
+ const st={};for(const k in o.settings)if(!BK_SKIP.includes(k))st[k]=o.settings[k];
+ let ok=(await plPost('/api/settings',st)).ok;if(!ok){toast('Wiederherstellen fehlgeschlagen',1);return}
+ const post=async(u,p)=>{const j=await plPost(u,p);if(!j.ok)ok=false;return j.ok};
+ await plLoad();for(const [k,cur,neu] of [['alarm',PL.alarms.length,al],['event',PL.events.length,ev]]){for(let i=cur-1;i>=0&&ok;i--)await post('/api/'+k+'/del',{i});
+  for(const e of neu){if(!ok)break;const q={...e};delete q.i;delete q.next;await post('/api/'+k+'/set',q)}}
+ await loadCfg();plLoad();poll();toast(ok?'Sicherung eingespielt':'Nur teilweise eingespielt',!ok)}
+
+// ---- Live-Bild ----
+let liveBusy=false;
+async function live(){if(liveBusy||document.hidden||curTab()!=='start'||updBusy)return;liveBusy=true;
+ try{const r=await fetch('/api/screen',{cache:'no-store'}),b=new Uint8Array(await r.arrayBuffer());if(r.ok&&b.length===1024){const c=$('#live').getContext('2d'),m=c.createImageData(128,64);
+  for(let y=0;y<64;y++)for(let x=0;x<128;x++){const o=(y*128+x)*4,v=b[(y>>3)*128+x]>>(y&7)&1;m.data[o]=v?110:16;m.data[o+1]=v?230:19;m.data[o+2]=v?245:29;m.data[o+3]=255}c.putImageData(m,0,0)}}catch(e){}
+ liveBusy=false}
+setInterval(live,250);
+
 // ---- Tabs ----
 function showTab(t){if(!$('.tab[data-t="'+t+'"]'))t='start';
  $$('.tab').forEach(b=>b.classList.toggle('on',b.dataset.t===t));$$('.panel').forEach(p=>p.classList.toggle('on',p.dataset.p===t));
@@ -573,7 +622,7 @@ function curTab(){return(location.hash||'#start').slice(1)}
 function setDirty(v){dirty=v;$('#savebar').classList.toggle('show',v&&FORM_TABS.includes(curTab()))}
 F.addEventListener('input',()=>setDirty(true));F.addEventListener('change',()=>setDirty(true));
 
-EMO.forEach(([k,i,n])=>{const b=document.createElement('button');b.className='btn';b.innerHTML='<i>'+i+'</i>'+n;b.onclick=()=>emo(k);$('#emos').appendChild(b)});
+EMO.forEach(([k,i,n])=>{const b=document.createElement('button');b.className='btn';b.innerHTML=face(k)+n;b.onclick=()=>emo(k);$('#emos').appendChild(b)});
 TZ.forEach(([v,n])=>{const o=document.createElement('option');o.value=v;o.textContent=n;$('#tzsel').appendChild(o)});
 $('#tzsel').onchange=()=>{const v=$('#tzsel').value;if(v==='custom'){$('#tz').style.display=''}else{$('#tz').style.display='none';$('#tz').value=v}setDirty(true)};
 
@@ -595,7 +644,7 @@ async function quiet(st){const r=await act('/api/quiet?state='+st,1);if(r&&r.ok)
 function up(s){const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return(d?d+'d ':'')+h+'h '+m+'m'}
 async function poll(){try{const s=await (await fetch('/api/status',{cache:'no-store'})).json();
  $('#dot').className='dot on';$('#title').textContent=s.name;$('#ftFw').textContent='Firmware '+s.fw;$('#subline').textContent=s.host+'.local · '+s.ip;
- $('#s_mode').textContent=s.mode;$('#s_emo').textContent=(EMO.find(e=>e[0]===s.emotion)||[0,0,s.emotion])[2];$('#s_time').textContent=s.time||'nicht synchronisiert';
+ $('#noOled').style.display=s.oled_ok===false?'':'none';$('#s_mode').textContent=s.mode;$('#s_emo').textContent=(EMO.find(e=>e[0]===s.emotion)||[0,0,s.emotion])[2];$('#s_time').textContent=s.time||'nicht synchronisiert';
  $('#s_wx').textContent=s.wx?(s.wx.temp.toFixed(1)+' °C · '+s.wx.text+' · '+s.city):'noch keine Daten';
  isQuiet=!!s.quiet;$('#s_quiet').textContent=(s.quiet?'aktiv':'aus')+(s.quiet_mode==='auto'?' (Zeitplan)':' (manuell)');$('#s_br').textContent=s.bright+' %';
  ['on','off','auto'].forEach(k=>{$('#q_'+k).classList.toggle('on',s.quiet_mode===k);$('#q2_'+k).classList.toggle('on',s.quiet_mode===k)});
@@ -611,7 +660,7 @@ async function poll(){try{const s=await (await fetch('/api/status',{cache:'no-st
  {const e=$('#s_err');const w=s.warn||0,f=s.errors||0;e.innerHTML=(!w&&!f)?'keine Fehler ✓':'<a href="#sys" style="color:'+(f?'#ef6461':'#e6b35a')+'">'+(f?f+' Fehler':'')+(f&&w?', ':'')+(w?w+' Warnung'+(w>1?'en':''):'')+'</a>'}
  $('#w_ssid').textContent=s.ssid||'–';$('#w_rssi').textContent=s.ssid?s.rssi+' dBm':'–';$('#w_ip').textContent=s.ip;
  $('#y_fw').textContent='v'+s.fw;$('#u_fw').textContent='v'+s.fw+(s.part?' ('+s.part+')':'');
- $('#u_ota').textContent=s.ota?'ja':'nein';$('#u_warn').style.display=s.ota?'none':'';$('#u_btn').disabled=!s.ota||updBusy;$('#u_pwrow').style.display=s.upd_pw?'':'none';$('#z_state').textContent=s.web_pw?'gesetzt ✓':'keins – jeder im WLAN hat Zugriff';$('#z_off').style.display=s.web_pw?'':'none';$('#y_oled').textContent=s.oled?'1,3" SH1106':'0,96" SSD1306';$('#y_heap').textContent=Math.round(s.heap/1024)+' kB';$('#y_wr').textContent=(s.wifi_reconnects||0)+(s.wifi_reason?' (letzter Grund '+s.wifi_reason+')':'');$('#y_up').textContent=up(s.uptime);
+ $('#u_ota').textContent=s.ota?'ja':'nein';$('#u_warn').style.display=s.ota?'none':'';$('#u_btn').disabled=!s.ota||updBusy;$('#u_pwrow').style.display=s.upd_pw?'':'none';$('#z_state').textContent=s.web_pw?'gesetzt ✓':'keins – jeder im WLAN hat Zugriff';$('#z_off').style.display=s.web_pw?'':'none';$('#y_oled').textContent=(s.oled?'1,3" SH1106':'0,96" SSD1306')+(s.oled_auto?' (automatisch)':'')+(s.oled_ok===false?' – nicht gefunden!':'');$('#y_heap').textContent=Math.round(s.heap/1024)+' kB';$('#y_wr').textContent=(s.wifi_reconnects||0)+(s.wifi_reason?' (letzter Grund '+s.wifi_reason+')':'');$('#y_up').textContent=up(s.uptime);
  const H='http://'+s.host+'.local';$('#ex').textContent=[
  'curl "'+H+'/api/emotion?name=heartbeat&ms=5000"','curl "'+H+'/api/text?mode=static&text=Gr%C3%BC%C3%9Fe%20%E2%82%AC"',
  'curl "'+H+'/api/text?mode=loop&speed=8&text=Hallo"','curl "'+H+'/api/notify?text=Build%20fertig"','curl "'+H+'/api/dim?level=20"',

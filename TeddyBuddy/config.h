@@ -4,7 +4,7 @@
 //  ESP32-C3 SuperMini + OLED 128x64 (0,96" SSD1306 oder 1,3" SH1106)
 // =====================================================================
 
-#define FW_VERSION      "1.0.2"
+#define FW_VERSION      "1.1.0"
 #define DEVICE_NAME     "TeddyBuddy"
 
 // ---------- I2C OLED ----------
@@ -13,8 +13,8 @@
 #define PIN_SCL         9
 #define OLED_ADDR       0x3C      // 0x3C (meist) oder 0x3D – wird beim Start automatisch geprüft
 #define OLED_I2C_HZ     400000
-// Display-Typ beim ersten Start (oder nach Werkseinstellungen): 1 = 1,3" SH1106, 0 = 0,96" SSD1306.
-// Später umschaltbar im Dashboard, im Setup-Portal oder per USB-Befehl "oled 0.96" / "oled 1.3".
+// Der Display-Typ wird beim Start selbst erkannt. Nur falls das nicht eindeutig ist, gilt dieser Wert:
+// 1 = 1,3" SH1106, 0 = 0,96" SSD1306. Fest einstellen: Dashboard, Setup-Portal oder USB-Befehl "oled 0.96" / "oled 1.3".
 #ifndef DEFAULT_OLED
 #define DEFAULT_OLED    1
 #endif
@@ -39,6 +39,12 @@
 // Viele SuperMini-Boards haben eine schwache Antennen-Anpassung und verbinden
 // sich mit voller Sendeleistung nicht. 1 = Sendeleistung auf 8,5 dBm reduzieren.
 #define WIFI_TXPOWER_FIX 1
+
+// 1 = fremde Webseiten dürfen die API im Browser benutzen (CORS). 0 = gesperrt (sicherer);
+// curl, Skripte, Home Assistant usw. funktionieren in beiden Fällen.
+#ifndef WEB_CORS
+#define WEB_CORS        0
+#endif
 
 // ---------- Standardwerte ----------
 #define DEFAULT_HOST    "teddybuddy"
