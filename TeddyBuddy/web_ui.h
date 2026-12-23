@@ -303,7 +303,8 @@ const char DASH_HTML[] PROGMEM = R"HTML(<!doctype html><html lang="de"><head><me
 <section class="panel" data-p="disp">
 <div class="card"><h2>Display</h2>
 <label>Display-Typ</label><select name="oled"><option value="2">automatisch erkennen</option><option value="0">0,96" OLED I2C (SSD1306)</option><option value="1">1,3" OLED I2C (SH1106)</option></select>
-<div class="hint">Gleiche Verdrahtung. Änderung startet das Gerät neu.</div>
+<div class="hint">Gleiche Verdrahtung. Änderung startet das Gerät neu. Automatisch erkannt wird der Chip, nicht die Größe: Manche 1,3"-Displays haben den Chip der kleinen.</div>
+<div class="flex" style="margin-top:10px"><button class="btn" type="button" onclick="act('/api/testbild')">Testbild zeigen</button><span class="hint">Fehlt links oder rechts eine Rahmenlinie, den anderen Typ wählen.</span></div>
 <label>Helligkeit normal <span id="brV"></span></label><input type="range" name="bright" min="1" max="100" oninput="brV.textContent=this.value+' %'">
 <label class="tg"><span>Um 180° drehen</span><input type="checkbox" name="flip"></label></div>
 <div class="card"><h2>Uhr</h2>
@@ -669,7 +670,7 @@ async function poll(){try{const s=await (await fetch('/api/status',{cache:'no-st
  {const e=$('#s_err');const w=s.warn||0,f=s.errors||0;e.innerHTML=(!w&&!f)?'keine Fehler ✓':'<a href="#sys" style="color:'+(f?'#ef6461':'#e6b35a')+'">'+(f?f+' Fehler':'')+(f&&w?', ':'')+(w?w+' Warnung'+(w>1?'en':''):'')+'</a>'}
  $('#w_ssid').textContent=s.ssid||'–';$('#w_rssi').textContent=s.ssid?s.rssi+' dBm':'–';$('#w_ip').textContent=s.ip;
  $('#y_fw').textContent='v'+s.fw;$('#u_fw').textContent='v'+s.fw+(s.part?' ('+s.part+')':'');
- $('#u_ota').textContent=s.ota?'ja':'nein';$('#u_warn').style.display=s.ota?'none':'';$('#u_btn').disabled=!s.ota||updBusy;$('#u_pwrow').style.display=s.upd_pw?'':'none';$('#z_state').textContent=s.web_pw?'gesetzt ✓':'keins – jeder im WLAN hat Zugriff';$('#z_off').style.display=s.web_pw?'':'none';$('#y_oled').textContent=(s.oled?'1,3" SH1106':'0,96" SSD1306')+(s.oled_auto?' (automatisch)':'')+(s.oled_ok===false?' – nicht gefunden!':'');$('#y_heap').textContent=Math.round(s.heap/1024)+' kB';$('#y_wr').textContent=(s.wifi_reconnects||0)+(s.wifi_reason?' (letzter Grund '+s.wifi_reason+')':'');$('#y_up').textContent=up(s.uptime);
+ $('#u_ota').textContent=s.ota?'ja':'nein';$('#u_warn').style.display=s.ota?'none':'';$('#u_btn').disabled=!s.ota||updBusy;$('#u_pwrow').style.display=s.upd_pw?'':'none';$('#z_state').textContent=s.web_pw?'gesetzt ✓':'keins – jeder im WLAN hat Zugriff';$('#z_off').style.display=s.web_pw?'':'none';$('#y_oled').textContent=(s.oled_auto?'automatisch: '+(s.oled?'SH1106 (meist 1,3")':'SSD1306 (meist 0,96")'):(s.oled?'1,3" SH1106':'0,96" SSD1306'))+(s.oled_ok===false?' – nicht gefunden!':'');$('#y_heap').textContent=Math.round(s.heap/1024)+' kB';$('#y_wr').textContent=(s.wifi_reconnects||0)+(s.wifi_reason?' (letzter Grund '+s.wifi_reason+')':'');$('#y_up').textContent=up(s.uptime);
  const H='http://'+s.host+'.local';$('#ex').textContent=[
  'curl "'+H+'/api/emotion?name=heartbeat&ms=5000"','curl "'+H+'/api/text?mode=static&text=Gr%C3%BC%C3%9Fe%20%E2%82%AC"',
  'curl "'+H+'/api/text?mode=loop&speed=8&text=Hallo"','curl "'+H+'/api/notify?text=Build%20fertig"','curl "'+H+'/api/dim?level=20"',

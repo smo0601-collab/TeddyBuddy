@@ -122,6 +122,7 @@ Diese Kurzformen gehen auch: `happy`/`smile` → cute · `kiss` → kissou · `h
 
 | Endpunkt | Wirkung |
 |---|---|
+| `/api/testbild` (POST) | 20 s lang ein Testbild mit Rahmen zeigen |
 | `/api/update/check` (POST) | auf GitHub nach einer neuen Version suchen |
 | `/api/update/online` | GET: Stand (`state`: `idle`, `check`, `none`, `new`, `load`, `done`, `error`; `ver`, `newer`, `pct`, `err`), POST (`pw`): neue Version laden und installieren |
 | `/api/update` (POST, multipart, `?size=…&pw=…`) | Firmware-Update hochladen (`.bin`) |

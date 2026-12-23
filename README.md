@@ -159,7 +159,8 @@ Die Firmware wird bei jeder neuen Version automatisch von GitHub Actions gebaut 
 ### Display-Größe
 
 TeddyBuddy **erkennt selbst**, ob ein 1,3"-Display (SH1106) oder ein 0,96"-Display (SSD1306) angeschlossen ist.
-Manche Nachbauten melden sich falsch. Dann lässt sich der Typ fest einstellen:
+Erkannt wird der Chip, nicht die Größe: Es gibt auch 1,3"-Displays mit SSD1306. Ob der Typ stimmt, zeigt *Anzeige → Testbild zeigen*:
+Fehlt links oder rechts eine Rahmenlinie, den anderen Typ fest einstellen:
 
 | Weg | So geht's |
 |---|---|

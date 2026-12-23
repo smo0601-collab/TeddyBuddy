@@ -2,6 +2,13 @@
 
 Alle Versionen von TeddyBuddy. Die neueste steht oben.
 
+## v1.2.1
+
+- **Display-Erkennung verbessert:** Manche 1,3"-Displays melden denselben Statuswert wie ein 0,96"-Display. TeddyBuddy prüft jetzt zusätzlich, ob sich der
+  Bildspeicher zurücklesen lässt; das kann nur der SH1106 der meisten 1,3"-Displays.
+- Bei automatischer Erkennung nennt das Dashboard den **Chip** und die dazu übliche Größe, denn die Größe selbst lässt sich nicht messen.
+- **Testbild** unter *Anzeige*: Fehlt eine Rahmenlinie, ist der andere Display-Typ richtig.
+
 ## v1.2.0
 
 - **Online-Update:** TeddyBuddy sucht selbst auf GitHub nach neuen Versionen (täglich, abschaltbar) und installiert sie im Dashboard unter

@@ -940,20 +940,59 @@ void oledGate(bool found) {
   d->getU8x8()->byte_cb = found ? oledByteCb : oledNoSend;
 }
 
-// Controller am Statusbyte erkennen (untere 4 Bit), Verfahren wie bei Meshtastic.
-// 1 = SH1106 (1,3"), 0 = SSD1306 (0,96"), -1 = nicht eindeutig
+// Welcher Chip steckt im Display? Zwei Merkmale, das erste ist eindeutig:
+//  1. Der SH1106 lässt seinen Bildspeicher über I2C zurücklesen, der SSD1306 nicht (dort kommt nur das Statusbyte).
+//  2. Statusbyte, untere 4 Bit (Verfahren wie bei Meshtastic). Manche 1,3"-Displays melden hier denselben Wert wie ein SSD1306.
+// Die Größe selbst lässt sich nicht messen: 1,3" hat meist den SH1106, 0,96" den SSD1306, es gibt aber auch 1,3" mit SSD1306.
+bool oledCmd3(uint8_t addr, uint8_t a, uint8_t b, uint8_t c) {
+  Wire.beginTransmission(addr);
+  Wire.write(0x00); Wire.write(a); Wire.write(b); Wire.write(c);
+  return Wire.endTransmission() == 0;
+}
+bool oledRamReadable(uint8_t addr) {
+  static const uint8_t PAT[2][4] = {{0xA5, 0x3C, 0x96, 0x0F}, {0x5A, 0xC3, 0x69, 0xF0}};
+  bool ok = true;
+  for (uint8_t k = 0; k < 2 && ok; k++) {
+    ok = oledCmd3(addr, 0xB3, 0x08, 0x12);                 // Seite 3, Spalte 40
+    Wire.beginTransmission(addr);
+    Wire.write(0x40); Wire.write(PAT[k], 4);
+    ok = ok && Wire.endTransmission() == 0 && oledCmd3(addr, 0xB3, 0x08, 0x12);
+    Wire.beginTransmission(addr);
+    Wire.write(0x40);                                      // ab jetzt Daten statt Status
+    if (!ok || Wire.endTransmission(false) != 0 || Wire.requestFrom((int)addr, 5) != 5) { ok = false; break; }
+    uint8_t v[5]; for (uint8_t i = 0; i < 5; i++) v[i] = Wire.read();
+    ok = !memcmp(v + 1, PAT[k], 4) || !memcmp(v, PAT[k], 4);   // das erste Byte ist laut Datenblatt ein Leerbyte
+  }
+  oledCmd3(addr, 0xB3, 0x08, 0x12);                        // Prüfmuster wieder löschen
+  Wire.beginTransmission(addr);
+  Wire.write(0x40); for (uint8_t i = 0; i < 4; i++) Wire.write(0x00);
+  Wire.endTransmission();
+  return ok;
+}
+
+// 1 = SH1106, 0 = SSD1306, -1 = nicht eindeutig
 int detectOled(uint8_t addr) {
-  int prev = -1;
+  int prev = -1, res = -1, st = -1;
   for (uint8_t k = 0; k < 5; k++) {
     Wire.beginTransmission(addr);
     Wire.write(0x00);
-    if (Wire.endTransmission() != 0 || Wire.requestFrom((int)addr, 1) != 1) return -1;
-    int v = Wire.read() & 0x0F;
-    if (v == prev) return (v == 0x08 || v == 0x00) ? 1 : (v >= 0x03 && v <= 0x07) ? 0 : -1;
+    if (Wire.endTransmission() != 0 || Wire.requestFrom((int)addr, 1) != 1) break;
+    st = Wire.read();
+    int v = st & 0x0F;
+    if (v == prev) { res = (v == 0x08 || v == 0x00) ? 1 : (v >= 0x03 && v <= 0x07) ? 0 : -1; break; }
     prev = v;
     delay(2);
   }
-  return -1;
+  bool ram = oledRamReadable(addr);
+  if (ram) res = 1;
+  plog("[OLED] Erkennung: %s (Status 0x%02X, Speicher %s)", res < 0 ? "unklar" : res ? "SH1106" : "SSD1306", st & 0xFF, ram ? "lesbar" : "nicht lesbar");
+  return res;
+}
+
+// Beschriftung: Selbst erkannt ist nur der Chip, die Größe ist dann eine Vermutung
+const char* oledName() {
+  if (cfg.oledAuto) return cfg.oled ? "SH1106 (meist 1,3\")" : "SSD1306 (meist 0,96\")";
+  return cfg.oled ? "1,3\" SH1106" : "0,96\" SSD1306";
 }
 
 // Helligkeit in % setzen.
@@ -1118,9 +1157,8 @@ void initDisplay() {
   if (found && cfg.oledAuto) {
     int t = detectOled(addr);
     if (t >= 0) cfg.oled = t;
-    plog("[OLED] Erkennung: %s", t < 0 ? "nicht eindeutig" : t ? "SH1106" : "SSD1306");
   }
-  if (found) plog("[OLED] Typ: %s, I2C-Adresse: 0x%02X", cfg.oled ? "1,3\" SH1106" : "0,96\" SSD1306", addr);
+  if (found) plog("[OLED] Typ: %s, I2C-Adresse: 0x%02X", oledName(), addr);
   else perr("[OLED] kein Display gefunden (SDA=GPIO%d, SCL=GPIO%d) - laufe ohne Bild weiter", PIN_SDA, PIN_SCL);
   oledAddr = addr;
   if (cfg.oled == 1) d = new U8G2_SH1106_128X64_NONAME_F_HW_I2C(U8G2_R0, U8X8_PIN_NONE, PIN_SCL, PIN_SDA);
@@ -5251,6 +5289,7 @@ void setupServer() {
     setEmotion((Emotion)e, argMs(10000));
     sendOk();
   });
+  webOn("/api/testbild", HTTP_POST, []() { showTestImage(); sendOk(); });
   webOn("/api/tap",    []() { gestureTap(); sendOk(); });
   webOn("/api/shake",  []() { onShake(); sendOk(); });
   webOn("/api/rock",   []() { onRock(); sendOk(); });
@@ -5471,7 +5510,7 @@ void handleSerialCmd(String line) {
     String a = arg; a.replace(",", "."); a.replace("\"", ""); a.replace(" ", ""); a.toLowerCase();
     int o = (a == "0.96" || a == "096" || a == "0" || a == "ssd1306") ? 0 : (a == "1.3" || a == "13" || a == "1" || a == "sh1106") ? 1 : a.startsWith("auto") ? 2 : -1;
     if (o < 0) {
-      Serial.printf("Display: %s%s, %s\nUmschalten: oled auto | oled 0.96 | oled 1.3\n", cfg.oled ? "1,3\" SH1106" : "0,96\" SSD1306",
+      Serial.printf("Display: %s%s, %s\nUmschalten: oled auto | oled 0.96 | oled 1.3\n", oledName(),
                     cfg.oledAuto ? " (automatisch)" : "", oledFound ? "gefunden" : "NICHT gefunden");
       return;
     }
@@ -5535,6 +5574,20 @@ void drawMsg() {
   drawCentered(msgL3.c_str(), 52);
 }
 
+// Testbild: Rahmen auf den äußersten Pixeln. Fehlt links oder rechts die Linie, ist der falsche Display-Typ eingestellt.
+uint32_t testUntil = 0;
+void showTestImage() { showMsg("Testbild", "", "", 20000); testUntil = msgUntil; }
+void drawTestImage() {
+  d->clearBuffer();
+  d->drawFrame(0, 0, 128, 64);
+  d->drawFrame(3, 3, 122, 58);
+  d->setFont(u8g2_font_helvB08_tf);
+  drawCentered("Testbild", 20);
+  d->setFont(u8g2_font_helvR08_tf);
+  drawCentered("2 Rahmen ringsum", 35);
+  drawCentered("ganz zu sehen?", 48);
+}
+
 void render(uint32_t now) {
   if ((mode == M_OFF) != panelOff) { panelOff = (mode == M_OFF); d->setPowerSave(panelOff ? 1 : 0); }
   if (panelOff) return;
@@ -5553,6 +5606,7 @@ void render(uint32_t now) {
     case M_ALARM:
     case M_EVENT:   drawRing(now); break;
   }
+  if (testUntil) { if (mode == M_MSG && (int32_t)(testUntil - millis()) > 0) drawTestImage(); else testUntil = 0; }
   // Fortschrittsbalken beim Halten für das Setup-Portal
   if (tState && since(tPressAt) > 1500 && !setupFired) {
     int w = map(min<uint32_t>(since(tPressAt), SETUP_PRESS_MS), 1500, SETUP_PRESS_MS, 0, 124);
