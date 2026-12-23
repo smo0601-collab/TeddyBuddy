@@ -5290,6 +5290,9 @@ void setup() {
 
   loadSettings();
   loadPlans();
+#ifdef STARTTEST
+  cfg.sound = false;                                      // Tonausgabe kennt der Emulator nicht
+#endif
   randomSeed(esp_random());
   initDisplay();
   bootAnimation();
