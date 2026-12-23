@@ -38,6 +38,7 @@ Diese Kurzformen gehen auch: `happy`/`smile` → cute · `kiss` → kissou · `h
 | `/api/fuel` | `refresh=1` (neu abrufen) | Spritpreise: günstigste geöffnete Tankstelle für `e5`/`e10` (`p`, `name`, `dist`), die nächsten Tankstellen, Alter `age` in s, `busy` (Abruf läuft), `shown` (Folie auf dem Display) |
 | `/api/spruch` | `show=1` (jetzt zeigen), `date=TT.MM.` (Spruch für ein Datum) | heutiger Spruch des Tages: `text`, `source` (`eingebaut` / `eigene Liste`), `on` |
 | `/api/info` | – | Info-Folien öffnen |
+| `/api/forecast` | – | Wettervorhersage zeigen |
 | `/api/clock` | `style=0…7` (optional), `save=1` | Uhr zeigen (bis Doppeltipp). Mit `style` als Vorschau in diesem Design, mit `save=1` dauerhaft. |
 | `/api/clock/demo` | `style=0…7` (optional) | Ziffern-Wechsel sofort vorführen |
 
@@ -87,7 +88,7 @@ Diese Kurzformen gehen auch: `happy`/`smile` → cute · `kiss` → kissou · `h
 | `/api/webpw` | POST | `pw` = neues Dashboard-Passwort (4–32 Zeichen), leer = Passwort entfernen |
 
 **`/api/status` liefert:** `name`, `fw`, `host`, `ip`, `ssid`, `rssi`, `mode`, `emotion`, `portal`, `quiet`,
-`quiet_mode`, `cycle`, `bright`, `oled` (erkannter Typ), `oled_auto`, `oled_ok` (Display gefunden), `wifi_fail`, `uptime`, `heap`, `ota`, `part`, `upd_pw`, `wifi_reconnects`, `wifi_reason`, `new_fw` (neuere Version oder leer),
+`quiet_mode`, `cycle`, `bright`, `oled` (erkannter Typ), `oled_auto`, `oled_ok` (Display gefunden), `wifi_fail`, `uptime`, `heap`, `ota`, `part`, `upd_pw`, `wifi_reconnects`, `wifi_reason`, `forecast` (4 Tage: `day`, `code`, `text`, `max`, `min`, `rain`), `new_fw` (neuere Version oder leer),
 `web_pw`, `oled_heals`, `warn`, `errors`, `err_saved`, `city`, `ringing` (`alarm`, `event` oder leer), `ring_test`, `next_alarm` (z. B. `morgen 07:30`), `time`, `wx` (`temp`, `code`, `hum`, `wind`, `text`)
 
 **Felder für `/api/settings`:**
@@ -103,7 +104,7 @@ Diese Kurzformen gehen auch: `happy`/`smile` → cute · `kiss` → kissou · `h
 | `quiet_on`, `quiet_from`, `quiet_to` | Ruhemodus-Zeitplan (`HH:MM`) |
 | `quiet_bright`, `quiet_disp`, `quiet_mute`, `quiet_novibe` | Ruhemodus: Helligkeit, Anzeige (0 Gesicht, 1 Schlaf, 2 Uhr, 3 aus), Ton aus, Vibration aus |
 | `city`, `lat`, `lon`, `tz` | Ort fürs Wetter, Zeitzone (POSIX-String) |
-| `sl_weather`, `sl_fuel`, `sl_clock`, `sl_events`, `sl_spruch`, `sl_wifi`, `sl_ip`, `sl_fw`, `lock_info` | Info-Folien, Doppeltipp sperren |
+| `sl_weather`, `sl_forecast`, `sl_fuel`, `sl_clock`, `sl_events`, `sl_spruch`, `sl_wifi`, `sl_ip`, `sl_fw`, `lock_info` | Info-Folien, Doppeltipp sperren |
 | `fuel_key`, `fuel_rad` | Tankerkönig-API-Schlüssel (leer = unverändert, `-` = löschen), Umkreis in km (1–25) |
 | `info_auto` | Info-Folien nach so vielen Minuten automatisch schließen (0 = nie) |
 | `sp_on`, `sp_from`, `sp_to`, `sp_every` | Spruch des Tages: an/aus, Zeitfenster (`HH:MM`), Wiederholung in Minuten (0 = einmal am Tag) |

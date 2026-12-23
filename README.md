@@ -65,7 +65,7 @@ Pixel für Pixel wie auf dem OLED.
 | **7 Uhr-Designs** | Pac-Man, Fallende Blöcke, Schlange, Raumschiff, Katze, Klappzahlen, Tischtennis – oder jede Stunde ein anderes |
 | **Wecker** | bis zu 8 Wecker mit Wochentagen, eigenem Gesicht, eigener Melodie, Vibration und Schlummern |
 | **Termine** | bis zu 20 Termine, einmalig oder wiederholt (Geburtstage), Erinnerung vorher |
-| **Info-Folien** | Wetter (Open-Meteo, ohne API-Key), Spritpreise E5/E10, Uhr, nächste Wecker & Termine, Spruch des Tages, WLAN, IP, Firmware |
+| **Info-Folien** | Wetter und 4-Tage-Vorhersage (Open-Meteo, ohne API-Key), Spritpreise E5/E10, Uhr, nächste Wecker & Termine, Spruch des Tages, WLAN, IP, Firmware |
 | **Text** | Lauftext oder stehender Text, mit Umlauten, ß, €, ° |
 | **Ruhemodus** | nach Zeitplan oder per 3× Tippen: gedimmt, ohne Ton, mit Schlafgesicht, Uhr oder Display aus |
 | **Web-Dashboard** | alles einstellbar im Browser, fürs Handy optimiert |

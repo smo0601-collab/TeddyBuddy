@@ -2,6 +2,13 @@
 
 Alle Versionen von TeddyBuddy. Die neueste steht oben.
 
+## v1.3.0
+
+- **Wettervorhersage:** neue Info-Folie mit 4 Tagen (heute und die nächsten drei): Symbol, Höchst-/Tiefstwert und Regenwahrscheinlichkeit.
+  Sie kommt beim Durchtippen direkt nach dem Wetter und lässt sich unter *Anzeige → Info-Folien* abschalten.
+- Die Vorhersage steht auch auf der Startseite des Dashboards, mit einem Knopf, der sie direkt auf dem Display zeigt.
+- API: `/api/forecast`, Status-Feld `forecast`, Einstellung `sl_forecast`; USB-Befehl `vorhersage`.
+
 ## v1.2.1
 
 - **Display-Erkennung verbessert:** Manche 1,3"-Displays melden denselben Statuswert wie ein 0,96"-Display. TeddyBuddy prüft jetzt zusätzlich, ob sich der

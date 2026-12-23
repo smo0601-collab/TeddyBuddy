@@ -189,6 +189,8 @@ const char DASH_HTML[] PROGMEM = R"HTML(<!doctype html><html lang="de"><head><me
 <div class="card wide warn" id="noOled" style="display:none;margin:0"><b>Ich finde mein Display nicht.</b> USB abziehen und die vier Kabel prüfen: VCC an 3V3, GND an GND, SDA an GPIO 8, SCL an GPIO 9. Es zählt der Aufdruck auf der Platine. Danach erkenne ich es von selbst.</div>
 <div class="card" id="liveCard"><h2>Das zeige ich gerade</h2><div class="bearface"><canvas id="live" width="128" height="64" role="img" aria-label="Aktuelles Displaybild"></canvas></div>
 <div class="seg" style="margin-top:14px"><button class="btn" onclick="act('/api/tap',1)">Tippen</button><button class="btn" onclick="act('/api/double',1)">2×</button><button class="btn" onclick="quiet('toggle')">3×</button><button class="btn" onclick="act('/api/long',1)">Halten</button></div></div>
+<div class="card" id="fcCard" style="display:none"><h2>Vorhersage</h2><div id="fc" style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center"></div>
+<div class="flex" style="margin-top:12px"><button class="btn" onclick="act('/api/forecast')">Auf dem Display zeigen</button></div></div>
 <div class="card st"><h2>Status</h2><div class="kv">
 <b>Modus</b><span id="s_mode">–</span><b>Emotion</b><span id="s_emo">–</span><b>Uhrzeit</b><span id="s_time">–</span>
 <b>Wetter</b><span id="s_wx">–</span><b>Ruhemodus</b><span id="s_quiet">–</span><b>Helligkeit</b><span id="s_br">–</span>
@@ -317,6 +319,7 @@ const char DASH_HTML[] PROGMEM = R"HTML(<!doctype html><html lang="de"><head><me
 <div class="hint">Die Uhr erscheint per Info-Folie, über „Uhr“ auf der Startseite und nachts im Ruhemodus.</div></div>
 <div class="card"><h2>Info-Folien (Doppeltipp)</h2>
 <label class="tg"><span>Wetter</span><input type="checkbox" name="sl_weather"></label>
+<label class="tg"><span>Vorhersage<small>4 Tage mit Höchst-/Tiefstwert und Regenwahrscheinlichkeit</small></span><input type="checkbox" name="sl_forecast"></label>
 <label class="tg"><span>Spritpreise<small>E5 und E10, braucht einen API-Schlüssel (Tab Ort)</small></span><input type="checkbox" name="sl_fuel"></label>
 <label class="tg"><span>Uhr</span><input type="checkbox" name="sl_clock"></label>
 <label class="tg"><span>Wecker &amp; Termine</span><input type="checkbox" name="sl_events"></label>
@@ -655,6 +658,7 @@ async function poll(){try{const s=await (await fetch('/api/status',{cache:'no-st
  $('#dot').className='dot on';$('#title').textContent=s.name;$('#ftFw').textContent='Firmware '+s.fw;$('#subline').textContent=s.host+'.local · '+s.ip;
  $('#newFw').style.display=s.new_fw?'':'none';$('#newFwV').textContent=s.new_fw?'v'+s.new_fw:'';if(!updBusy&&s.new_fw)onlNew(s.new_fw);
  $('#noOled').style.display=s.oled_ok===false?'':'none';$('#s_mode').textContent=s.mode;$('#s_emo').textContent=(EMO.find(e=>e[0]===s.emotion)||[0,0,s.emotion])[2];$('#s_time').textContent=s.time||'nicht synchronisiert';
+ fcShow(s.forecast||[]);
  $('#s_wx').textContent=s.wx?(s.wx.temp.toFixed(1)+' °C · '+s.wx.text+' · '+s.city):'noch keine Daten';
  isQuiet=!!s.quiet;$('#s_quiet').textContent=(s.quiet?'aktiv':'aus')+(s.quiet_mode==='auto'?' (Zeitplan)':' (manuell)');$('#s_br').textContent=s.bright+' %';
  ['on','off','auto'].forEach(k=>{$('#q_'+k).classList.toggle('on',s.quiet_mode===k);$('#q2_'+k).classList.toggle('on',s.quiet_mode===k)});
@@ -711,6 +715,11 @@ function doUpdate(){const f=$('#u_file').files[0];if(!f){toast('Bitte .bin-Datei
   else{updBusy=false;$('#u_btn').disabled=false;$('#u_bar').style.width='0';$('#u_msg').textContent='Fehler: '+(j.err||x.status);toast('Update fehlgeschlagen',1)}};
  x.onerror=()=>{updBusy=false;$('#u_btn').disabled=false;$('#u_msg').textContent='Verbindung abgebrochen';toast('Verbindung abgebrochen',1)};
  x.send(fd)}
+// Vorhersage
+const fcIcon=c=>c<0?'–':c===0?'☀️':c<=2?'🌤️':c===3?'☁️':c<=48?'🌫️':c<=57?'🌦️':c<=67?'🌧️':c<=77?'🌨️':c<=82?'🌦️':c<=86?'🌨️':'⛈️';
+let fcOld='';
+function fcShow(f){const k=JSON.stringify(f);if(k===fcOld)return;fcOld=k;$('#fcCard').style.display=f.length?'':'none';
+ $('#fc').innerHTML=f.map(x=>`<div title="${x.text}"><b>${x.day}</b><div style="font-size:26px;line-height:1.5">${fcIcon(x.code)}</div><b>${x.max}°</b> <span class="hint">${x.min}°</span><div class="hint">${x.rain==null?'':'💧 '+x.rain+' %'}</div></div>`).join('')}
 // Online-Update
 let onlVer='';
 function onlNew(v){if(onlVer===v)return;onlVer=v;$('#o_btn').textContent='v'+v+' installieren';$('#o_msg').textContent='Neue Version gefunden'}

@@ -67,6 +67,7 @@ struct Settings {
   bool     quietMute = true, quietNoVibe = true;
   uint8_t  quietDisp = 1;            // 0 Gesicht gedimmt, 1 schlafendes Gesicht, 2 Pac-Man-Uhr, 3 Display aus
   float   lat = DEFAULT_LAT, lon = DEFAULT_LON;
+  bool slForecast = true;      // Info-Folie "Vorhersage"
   bool slWeather = true, slClock = true, slWifi = true, slIp = true, slFw = true;
   bool lockInfo = false;
   uint8_t infoAuto = 0;              // Info-Folien nach so vielen Minuten schließen (0 = nie)
@@ -115,7 +116,7 @@ const char* const EMO_NAMES[E_COUNT] = {
   "heartbeat", "surprised", "dizzy", "laugh", "star", "confused", "uh"
 };
 
-enum Slide : uint8_t { S_WEATHER, S_FUEL, S_CLOCK, S_EVENTS, S_SPRUCH, S_WIFI, S_IP, S_FW, S_COUNT };
+enum Slide : uint8_t { S_WEATHER, S_FORECAST, S_FUEL, S_CLOCK, S_EVENTS, S_SPRUCH, S_WIFI, S_IP, S_FW, S_COUNT };
 
 struct Particle { float x, y, vx, vy; int16_t life; uint8_t type; }; // 0 Herz, 1 z, 2 Funkeln
 struct Note { uint16_t f, ms; };
@@ -224,6 +225,11 @@ volatile bool  wxValid = false, wxForce = true;
 volatile float wxTemp = 0, wxWind = 0;
 volatile int   wxCode = -1, wxHum = -1;
 volatile uint32_t wxLast = 0;
+#define FC_DAYS 5                             // abgerufen; gezeigt werden 4 (einer Reserve für den Tageswechsel)
+struct FcDay { int32_t day; int8_t code, hi, lo, rain; };   // day = Tage seit 1970; code/rain -1 = unbekannt
+FcDay        fcDays[FC_DAYS];
+uint8_t      fcCount = 0;
+portMUX_TYPE fcMux = portMUX_INITIALIZER_UNLOCKED;
 
 // ---- Touch ----
 bool     tState = false, longFired = false, setupFired = false;
@@ -661,6 +667,7 @@ void loadSettings() {
   cfg.lat         = prefs.getFloat("lat", DEFAULT_LAT);
   cfg.lon         = prefs.getFloat("lon", DEFAULT_LON);
   cfg.slWeather   = prefs.getBool("slWx", true);
+  cfg.slForecast  = prefs.getBool("slFc", true);
   cfg.slClock     = prefs.getBool("slClk", true);
   cfg.slWifi      = prefs.getBool("slWifi", true);
   cfg.slIp        = prefs.getBool("slIp", true);
@@ -721,6 +728,7 @@ void saveSettings() {
   prefs.putFloat("lat", cfg.lat);
   prefs.putFloat("lon", cfg.lon);
   prefs.putBool("slWx", cfg.slWeather);
+  prefs.putBool("slFc", cfg.slForecast);
   prefs.putBool("slClk", cfg.slClock);
   prefs.putBool("slWifi", cfg.slWifi);
   prefs.putBool("slIp", cfg.slIp);
@@ -1723,6 +1731,67 @@ class SafeClient : public WiFiClientSecure {
   }
 };
 
+// ---- Vorhersage ----
+int32_t dayNumber(int y, int m, int dd) {                 // Tage seit 1.1.1970 (gregorianisch)
+  y -= m <= 2;
+  int era = y / 400, yoe = y - era * 400, doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + dd - 1;
+  return era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468;
+}
+
+// n-tes Element eines JSON-Felds ("key":[a,b,c]); leer = fehlt oder null
+String fcItem(const String& s, const char* key, int n) {
+  String k = String("\"") + key + "\":[";
+  int p = s.indexOf(k);
+  if (p < 0) return "";
+  p += k.length();
+  int end = s.indexOf(']', p);
+  for (; n > 0; n--) { p = s.indexOf(',', p); if (p < 0 || p > end) return ""; p++; }
+  int e = s.indexOf(',', p);
+  if (e < 0 || e > end) e = end;
+  if (e < 0) return "";
+  String v = s.substring(p, e); v.replace("\"", ""); v.trim();
+  return v == "null" ? String("") : v;
+}
+
+void parseForecast(const String& body) {
+  int p = body.indexOf("\"daily\":{");
+  if (p < 0) return;
+  String s = body.substring(p);
+  FcDay n[FC_DAYS]; uint8_t c = 0;
+  for (int i = 0; i < FC_DAYS; i++) {
+    int y, m, dd;
+    String hi = fcItem(s, "temperature_2m_max", i), lo = fcItem(s, "temperature_2m_min", i);
+    if (sscanf(fcItem(s, "time", i).c_str(), "%d-%d-%d", &y, &m, &dd) != 3 || !hi.length() || !lo.length()) break;
+    String wc = fcItem(s, "weather_code", i), ra = fcItem(s, "precipitation_probability_max", i);
+    n[c].day = dayNumber(y, m, dd);
+    n[c].hi = (int8_t)lroundf(hi.toFloat()); n[c].lo = (int8_t)lroundf(lo.toFloat());
+    n[c].code = wc.length() ? (int8_t)wc.toInt() : -1;
+    n[c].rain = ra.length() ? (int8_t)constrain((int)ra.toInt(), 0, 100) : -1;
+    c++;
+  }
+  if (!c) return;
+  portENTER_CRITICAL(&fcMux); memcpy(fcDays, n, sizeof(n)); fcCount = c; portEXIT_CRITICAL(&fcMux);
+}
+
+// Heutige und kommende Tage kopieren (vergangene fallen nach Mitternacht weg). Rückgabe: Anzahl
+int32_t fcToday() {
+  if (!timeValid()) return 0;
+  time_t t = time(nullptr); struct tm tm; localtime_r(&t, &tm);
+  return dayNumber(tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday);
+}
+int fcGet(FcDay* out, int maxN) {
+  int32_t today = fcToday(); int n = 0;
+  portENTER_CRITICAL(&fcMux);
+  for (int i = 0; i < fcCount && n < maxN; i++) if (fcDays[i].day >= today) out[n++] = fcDays[i];
+  portEXIT_CRITICAL(&fcMux);
+  return n;
+}
+const char* fcDayName(int32_t day) {
+  static const char* const N[7] = {"Do", "Fr", "Sa", "So", "Mo", "Di", "Mi"};   // 1.1.1970 war ein Donnerstag
+  return day == fcToday() ? "Heute" : N[day % 7];
+}
+// ---- Ende Vorhersage-Daten ----
+
 uint8_t wxFails = 0;                                      // Fehlversuche in Folge
 bool wxRetry = false;                                     // letzter Abruf fehlgeschlagen: nach 1 min erneut
 void fetchWeather() {
@@ -1731,9 +1800,10 @@ void fetchWeather() {
   cl.setInsecure();
   HTTPClient http;
   http.setTimeout(9000);
-  char url[220];
+  char url[360];
   snprintf(url, sizeof(url),
            "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f"
+           "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=5"
            "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&timezone=auto",
            cfg.lat, cfg.lon);
   if (!http.begin(cl, url)) return;
@@ -1741,6 +1811,7 @@ void fetchWeather() {
   if (code == 200) {
     wxFails = 0;
     String b = http.getString();
+    parseForecast(b);
     int p = b.indexOf("\"current\":{");
     if (p >= 0) {
       String c = b.substring(p);
@@ -3032,6 +3103,7 @@ void clockDemo() {
 void buildSlides() {
   slideCount = 0;
   if (cfg.slWeather) slides[slideCount++] = S_WEATHER;
+  if (cfg.slForecast) slides[slideCount++] = S_FORECAST;
   if (cfg.slFuel && cfg.fuelKey.length()) slides[slideCount++] = S_FUEL;
   if (cfg.slClock)   slides[slideCount++] = S_CLOCK;
   if (cfg.slEvents)  slides[slideCount++] = S_EVENTS;
@@ -3060,7 +3132,9 @@ void slideHeader(const char* title) {
     char b[8]; time_t t = time(nullptr); struct tm tm; localtime_r(&t, &tm);
     strftime(b, sizeof(b), "%H:%M", &tm);
     d->setFont(u8g2_font_helvR08_tf);
-    d->drawStr(128 - d->getStrWidth(b), 8, b);
+    int tw = d->getStrWidth(b);
+    d->setDrawColor(0); d->drawBox(128 - tw - 4, 0, tw + 4, 10); d->setDrawColor(1);   // lange Titel vor der Uhrzeit abschneiden
+    d->drawStr(128 - tw, 8, b);
   }
   d->drawHLine(0, 11, 128);
   int x0 = 64 - (slideCount - 1) * 4;
@@ -3068,6 +3142,72 @@ void slideHeader(const char* title) {
     if (i == slideIdx) d->drawDisc(x0 + i * 8, 62, 1);
     else d->drawPixel(x0 + i * 8, 62);
   }
+}
+
+// Kleines Wettersymbol, 20 x 15 px, für die Vorhersage
+void drawWxSmall(int c, int x, int y) {
+  auto cloud = [&](int cy) {
+    d->setDrawColor(0); d->drawDisc(x + 6, cy + 5, 4); d->drawDisc(x + 11, cy + 4, 5); d->drawDisc(x + 15, cy + 6, 3);
+    d->setDrawColor(1); d->drawDisc(x + 6, cy + 5, 3); d->drawDisc(x + 11, cy + 4, 4); d->drawDisc(x + 15, cy + 6, 2);
+    d->drawBox(x + 6, cy + 5, 10, 4);
+  };
+  auto sun = [&](int sx, int sy, int r) {
+    d->drawDisc(sx, sy, r);
+    for (int i = 0; i < 8; i++) {
+      float a = i * PI / 4;
+      d->drawPixel(sx + lroundf(cosf(a) * (r + 2)), sy + lroundf(sinf(a) * (r + 2)));
+      d->drawPixel(sx + lroundf(cosf(a) * (r + 3)), sy + lroundf(sinf(a) * (r + 3)));
+    }
+  };
+  if (c < 0) { d->drawHLine(x + 7, y + 7, 6); return; }
+  if (c == 0) { sun(x + 10, y + 7, 4); return; }
+  if (c <= 2) { sun(x + 6, y + 5, 2); cloud(y + 5); return; }
+  if (c == 45 || c == 48) { for (int i = 0; i < 4; i++) d->drawHLine(x + 2 + (i % 2) * 3, y + 2 + i * 3, 13); return; }
+  if (c == 3) { cloud(y + 3); return; }
+  cloud(y);
+  if ((c >= 71 && c <= 77) || c == 85 || c == 86)
+    for (int i = 0; i < 6; i++) d->drawPixel(x + 5 + i * 2, y + 11 + (i % 2) * 2);
+  else if (c >= 95) {
+    d->drawLine(x + 11, y + 10, x + 8, y + 12); d->drawLine(x + 8, y + 12, x + 12, y + 12); d->drawLine(x + 12, y + 12, x + 9, y + 15);
+  } else
+    for (int i = 0; i < 3; i++) d->drawLine(x + 6 + i * 4, y + 11, x + 5 + i * 4, y + 13);
+}
+
+// Vorhersage: 4 Tage nebeneinander mit Symbol, Höchst-/Tiefstwert und Regenwahrscheinlichkeit
+void drawForecastSlide() {
+  FcDay f[4]; int n = fcGet(f, 4);
+  if (!n) {
+    d->setFont(u8g2_font_helvR10_tf);
+    drawCentered(wifiOk() ? "Lade Vorhersage..." : "Kein WLAN", 40);
+    return;
+  }
+  char b[16];
+  for (int i = 0; i < n; i++) {
+    int x = i * 32, cx = x + 16;
+    if (i) for (int y = 15; y < 58; y += 3) d->drawPixel(x, y);
+    d->setFont(u8g2_font_helvR08_tf);
+    const char* nm = fcDayName(f[i].day);
+    d->drawStr(cx - d->getStrWidth(nm) / 2, 21, nm);
+    drawWxSmall(f[i].code, cx - 10, 24);
+    snprintf(b, sizeof(b), "%d/%d", f[i].hi, f[i].lo);
+    if (d->getStrWidth(b) > 30) d->setFont(u8g2_font_5x7_tf);
+    if (d->getStrWidth(b) > 30) d->setFont(u8g2_font_4x6_tf);
+    d->drawStr(cx - d->getStrWidth(b) / 2, 49, b);
+    if (f[i].rain >= 0) {
+      d->setFont(u8g2_font_5x7_tf);
+      snprintf(b, sizeof(b), "%d%%", f[i].rain);
+      d->drawStr(cx - d->getStrWidth(b) / 2, 58, b);
+    }
+  }
+}
+// ---- Ende Vorhersage-Anzeige ----
+
+// Direkt zur Vorhersage springen, auch wenn die Folie abgeschaltet ist
+void showForecast() {
+  infoSource = "Vorhersage";
+  enterInfo();
+  for (slideIdx = 0; slideIdx < slideCount; slideIdx++) if (slides[slideIdx] == S_FORECAST) return;
+  slides[slideCount++] = S_FORECAST;                      // slideIdx zeigt schon darauf
 }
 
 void drawInfo(uint32_t now) {
@@ -3098,6 +3238,12 @@ void drawInfo(uint32_t now) {
       slideHeader("Wecker & Termine");
       drawPlanSlide();
       break;
+    case S_FORECAST: {
+      String t = "Vorhersage · " + cfg.city;
+      slideHeader(t.c_str());
+      drawForecastSlide();
+      break;
+    }
     case S_FUEL:
       drawFuelSlide();
       break;
@@ -4889,6 +5035,14 @@ void handleStatus() {
          ",\"hum\":" + String((int)wxHum) + ",\"wind\":" + String((float)wxWind, 1) +
          ",\"text\":\"" + String(wxText(wxCode)) + "\"}";
   } else j += ",\"wx\":null";
+  FcDay f[4]; int fn = fcGet(f, 4);
+  j += ",\"forecast\":[";
+  for (int i = 0; i < fn; i++) {
+    if (i) j += ",";
+    j += "{\"day\":\"" + String(fcDayName(f[i].day)) + "\",\"code\":" + String(f[i].code) + ",\"text\":\"" + String(wxText(f[i].code)) +
+         "\",\"max\":" + String(f[i].hi) + ",\"min\":" + String(f[i].lo) + ",\"rain\":" + (f[i].rain < 0 ? String("null") : String(f[i].rain)) + "}";
+  }
+  j += "]";
   j += "}";
   sendJson(j);
 }
@@ -4919,6 +5073,7 @@ void handleGetSettings() {
   j += ",\"lat\":" + String(cfg.lat, 4);
   j += ",\"lon\":" + String(cfg.lon, 4);
   j += ",\"sl_weather\":" + String(B(cfg.slWeather));
+  j += ",\"sl_forecast\":" + String(B(cfg.slForecast));
   j += ",\"sl_clock\":" + String(B(cfg.slClock));
   j += ",\"sl_wifi\":" + String(B(cfg.slWifi));
   j += ",\"sl_ip\":" + String(B(cfg.slIp));
@@ -5008,6 +5163,7 @@ void handleSaveSettings() {
     if (tz != cfg.tz && tz.length() < 64) { cfg.tz = tz; setenv("TZ", cfg.tz.c_str(), 1); tzset(); pcLastDraw = 0; }
   }
   argBool("sl_weather", cfg.slWeather);
+  argBool("sl_forecast", cfg.slForecast);
   argBool("sl_clock", cfg.slClock);
   argBool("sl_wifi", cfg.slWifi);
   argBool("sl_ip", cfg.slIp);
@@ -5055,7 +5211,7 @@ void handleSaveSettings() {
   }
   saveSettings();
   plog("[Einstellungen] gespeichert (%d Felder)", server.args());
-  if (locChange) { wxValid = false; wxForce = true; fuelReset(); }
+  if (locChange) { portENTER_CRITICAL(&fcMux); fcCount = 0; portEXIT_CRITICAL(&fcMux); wxValid = false; wxForce = true; fuelReset(); }
   if (mode == M_INFO) { buildSlides(); slideIdx = 0; }
   if (mdnsChange && wifiOk() && !restart) startMdns();
   sendJson(String("{\"ok\":true,\"restart\":") + (restart ? "true" : "false") + ",\"host\":\"" + jsonEsc(cfg.host) + "\"}");
@@ -5316,6 +5472,7 @@ void setupServer() {
   });
   webOn("/api/double", []() { gestureDouble(); sendOk(); });
   webOn("/api/long",   []() { gestureLong(); sendOk(); });
+  webOn("/api/forecast", []() { showForecast(); sendOk(); });
   webOn("/api/info",   []() { enterInfo(); sendOk(); });
   // ?style=0…7 zeigt ein Design als Vorschau (bis die Uhr geschlossen wird), &save=1 speichert es
   webOn("/api/clock",  []() { clockArgs(); showClock(); sendOk(); });
@@ -5464,6 +5621,7 @@ void handleSerialCmd(String line) {
   else if (cmd == "double") gestureDouble();
   else if (cmd == "long")   gestureLong();
   else if (cmd == "info")   enterInfo();
+  else if (cmd == "vorhersage" || cmd == "forecast") showForecast();
   else if (cmd == "clock")  {
     if (arg.length() && isDigit(arg[0])) { ckPreview = constrain((int)arg.toInt(), 0, CS_COUNT); if (ckPreview == CS_COUNT) ckPreview = -1; }
     showClock();
