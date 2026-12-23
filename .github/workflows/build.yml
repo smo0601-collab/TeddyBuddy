@@ -64,7 +64,7 @@ jobs:
       - name: Starttest im ESP32-C3-Emulator
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq libslirp0 libsdl2-2.0-0 libpixman-1-0 >/dev/null
-          tools/starttest.sh qemu_test.bin   # bricht ab, wenn die Firmware nicht startet
+          tools/starttest.sh qemu_test.bin buildqemu/TeddyBuddy.ino.elf   # bricht ab, wenn die Firmware nicht startet
 
       - uses: actions/upload-artifact@v4
         with:

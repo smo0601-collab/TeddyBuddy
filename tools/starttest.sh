@@ -9,8 +9,9 @@ if [ ! -x "$DIR/qemu/bin/qemu-system-riscv32" ]; then
 fi
 cp "$FW" /tmp/starttest.bin
 timeout 60 "$DIR/qemu/bin/qemu-system-riscv32" -nographic -machine esp32c3 \
-  -drive file=/tmp/starttest.bin,if=mtd,format=raw -serial mon:stdio 2>&1 </dev/null | tr -d '\r' | grep -av '^$' | head -150 > /tmp/starttest.log
-cut -c1-200 /tmp/starttest.log
+  -drive file=/tmp/starttest.bin,if=mtd,format=raw -serial mon:stdio 2>&1 </dev/null | tr -d '\r' | grep -av '^$' > /tmp/starttest.full || true
+head -400 /tmp/starttest.full > /tmp/starttest.log
+head -60 /tmp/starttest.log | cut -c1-200
 fail=0
 need() { grep -aqF "$1" /tmp/starttest.log && echo "OK      $1" || { echo "FEHLT   $1"; fail=1; }; }
 bad()  { grep -aqE "$1" /tmp/starttest.log && { echo "FEHLER  $1"; fail=1; }; }
@@ -20,4 +21,10 @@ n=$(sed -n 's/^\[Test\] \([0-9]*\) Durch.*/\1/p' /tmp/starttest.log | sort -n | 
 if [ "${n:-0}" -ge 200 ]; then echo "OK      Hauptschleife läuft flüssig (mind. $n Durchläufe je 5 s, ohne Display)"; else echo "FEHLT   Hauptschleife hängt (${n:-0})"; fail=1; fi
 [ "$(grep -ac '^\[Test\]' /tmp/starttest.log)" -ge 6 ] || { echo "FEHLT   Dauerlauf"; fail=1; }
 bad "assert failed|Guru Meditation|abort\(\)|stack overflow"
+# Absturz? Adressen in Zeilennummern übersetzen (ELF als 2. Parameter)
+A2L=$(find ~/.arduino15 -name 'riscv32-esp-elf-addr2line' 2>/dev/null | head -1)
+if [ $fail = 1 ] && [ -n "${2:-}" ] && [ -n "$A2L" ]; then
+  echo "--- Aufrufkette (Näherung aus dem Stapel) ---"
+  grep -aoE '0x4(2|0)[0-9a-f]{6}' /tmp/starttest.full | head -120 | awk '!s[$0]++' | head -60 | xargs "$A2L" -pfaCe "$2" | grep -v '??' | cut -c1-190
+fi
 exit $fail
