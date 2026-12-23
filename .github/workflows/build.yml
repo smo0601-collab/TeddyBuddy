@@ -64,8 +64,10 @@ jobs:
         run: |
           arduino-cli compile --fqbn "${FQBN/CDCOnBoot=cdc/CDCOnBoot=default}" --output-dir buildqemu TeddyBuddy
           cp buildqemu/TeddyBuddy.ino.merged.bin qemu_test.bin
-      - uses: actions/upload-artifact@v4
-        with: { name: qemu, path: qemu_test.bin }
+      - name: Starttest im ESP32-C3-Emulator
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libslirp0 libsdl2-2.0-0 libpixman-1-0 >/dev/null
+          tools/starttest.sh qemu_test.bin
 
       - uses: actions/upload-artifact@v4
         with:

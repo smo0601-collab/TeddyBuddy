@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Starttest: bootet eine Firmware (Komplett-Datei, Meldungen über UART) im ESP32-C3-Emulator von Espressif.
+# Aufruf: tools/starttest.sh firmware.bin
+set -u
+FW=$1; DIR=${QEMU_DIR:-/tmp/qemu-esp}; TAG=esp-develop-9.2.2-20250817; VER=esp_develop_9.2.2_20250817
+if [ ! -x "$DIR/qemu/bin/qemu-system-riscv32" ]; then
+  mkdir -p "$DIR"
+  curl -fsSL "https://github.com/espressif/qemu/releases/download/$TAG/qemu-riscv32-softmmu-${VER}-x86_64-linux-gnu.tar.xz" | tar xJ -C "$DIR"
+fi
+cp "$FW" /tmp/starttest.bin
+timeout 60 "$DIR/qemu/bin/qemu-system-riscv32" -nographic -machine esp32c3 \
+  -drive file=/tmp/starttest.bin,if=mtd,format=raw -serial mon:stdio 2>&1 </dev/null | tr -d '\r' | grep -av '^$' | head -150 > /tmp/starttest.log
+cut -c1-200 /tmp/starttest.log
