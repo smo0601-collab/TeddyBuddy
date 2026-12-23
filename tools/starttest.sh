@@ -23,6 +23,8 @@ n=$(sed -n 's/^\[Test\] \([0-9]*\) Durch.*/\1/p' /tmp/starttest.log | sort -n | 
 if [ "${n:-0}" -ge 200 ]; then echo "OK      Hauptschleife läuft flüssig (mind. $n Durchläufe je 5 s, ohne Display)"; else echo "FEHLT   Hauptschleife hängt (${n:-0})"; fail=1; fi
 [ "$(grep -ac '^\[Test\]' /tmp/starttest.log)" -ge 6 ] || { echo "FEHLT   Dauerlauf"; fail=1; }
 bad "assert failed|Guru Meditation|abort\(\)|stack overflow"
+# Nach jedem Warmstart (auch ganz ohne Absturz) meldet der Emulator oft einen "Interrupt wdt timeout" im Leerlauf-Task.
+# Das liegt am Emulator und wird hier nicht gewertet, solange die Absturzstelle vorher gemeldet wurde.
 echo "--- nach dem absichtlichen Absturz ---"; cut -c1-160 /tmp/starttest.crash | head -70
 grep -aqE '\[Absturz\] (Stelle|früherer) in loopTask' /tmp/starttest.crash && grep -aq '\[Absturz\] A 4' /tmp/starttest.crash && echo "OK      Absturzstelle wird gemeldet" || { echo "FEHLT   Absturzstelle"; fail=1; }
 # Absturz? Adressen in Zeilennummern übersetzen (ELF als 2. Parameter)
