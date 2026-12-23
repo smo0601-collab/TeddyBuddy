@@ -59,7 +59,7 @@ jobs:
       # Emulator-Variante: Meldungen über UART statt USB, sonst gleich
       - name: Test-Firmware für den Emulator
         run: |
-          arduino-cli compile --fqbn "${FQBN/CDCOnBoot=cdc/CDCOnBoot=default}" --output-dir buildqemu TeddyBuddy
+          arduino-cli compile --fqbn "${FQBN/CDCOnBoot=cdc/CDCOnBoot=default}" --build-property "build.defines=-DSTARTTEST" --output-dir buildqemu TeddyBuddy
           cp buildqemu/TeddyBuddy.ino.merged.bin qemu_test.bin
       - name: Starttest im ESP32-C3-Emulator
         run: |

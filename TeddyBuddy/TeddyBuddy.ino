@@ -5294,6 +5294,12 @@ void setup() {
   initDisplay();
   bootAnimation();
 
+#ifdef STARTTEST                                          // Emulator (tools/starttest.sh): dort gibt es kein Funkmodul
+  lastActivity = millis();
+  nextBlink = millis() + 2000;
+  return;
+#endif
+  plog("[WLAN] Funkmodul starten");
   WiFi.persistent(false);
   WiFi.onEvent([](WiFiEvent_t, WiFiEventInfo_t info) { wifiLastReason = info.wifi_sta_disconnected.reason; },
                ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
@@ -5324,7 +5330,13 @@ void setup() {
 }
 
 void loop() {
+#ifdef STARTTEST
+  static uint32_t loops = 0, t0 = millis(); loops++;
+  if (millis() - t0 >= 5000) { Serial.printf("[Test] %lu Durchläufe in 5 s, %u Byte frei, Modus %s\n", (unsigned long)loops, (unsigned)ESP.getFreeHeap(), MODE_NAMES[mode]); loops = 0; t0 = millis();
+    static uint8_t k = 0; setEmotion((Emotion)(k++ * 3 % E_COUNT), 0); if (k == 3) enterInfo(); if (k == 5) showClock(); }
+#else
   server.handleClient();
+#endif
   if (otaStarted) ArduinoOTA.handle();
   if (portalActive) dns.processNextRequest();
   pollTouch();

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Starttest: bootet eine Firmware (Komplett-Datei, Meldungen über UART) im ESP32-C3-Emulator von Espressif.
+# Starttest: bootet eine Firmware (Komplett-Datei, gebaut mit -DSTARTTEST und Meldungen über UART) im ESP32-C3-Emulator von Espressif.
 # Aufruf: tools/starttest.sh firmware.bin
 set -u
 FW=$1; DIR=${QEMU_DIR:-/tmp/qemu-esp}; TAG=esp-develop-9.2.2-20250817; VER=esp_develop_9.2.2_20250817
@@ -16,6 +16,8 @@ need() { grep -aqF "$1" /tmp/starttest.log && echo "OK      $1" || { echo "FEHLT
 bad()  { grep -aqE "$1" /tmp/starttest.log && { echo "FEHLER  $1"; fail=1; }; }
 need "[Start] TeddyBuddy"
 need "[OLED] kein Display gefunden"          # im Emulator hängt keins dran: muss trotzdem weiterlaufen
-need "[WLAN] Starte Setup-Portal"
+n=$(sed -n 's/^\[Test\] \([0-9]*\) Durch.*/\1/p' /tmp/starttest.log | sort -n | head -1)
+if [ "${n:-0}" -ge 200 ]; then echo "OK      Hauptschleife läuft flüssig (mind. $n Durchläufe je 5 s, ohne Display)"; else echo "FEHLT   Hauptschleife hängt (${n:-0})"; fail=1; fi
+[ "$(grep -ac '^\[Test\]' /tmp/starttest.log)" -ge 6 ] || { echo "FEHLT   Dauerlauf"; fail=1; }
 bad "assert failed|Guru Meditation|abort\(\)|stack overflow"
 exit $fail
