@@ -22,7 +22,7 @@ permissions:
 
 env:
   ESP32_CORE: "3.2.0"
-  FQBN: "esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=min_spiffs,FlashSize=4M"
+  FQBN: "esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=min_spiffs,FlashSize=4M,FlashMode=dio"
   INDEX: "https://espressif.github.io/arduino-esp32/package_esp32_index.json"
 
 jobs:
@@ -58,6 +58,14 @@ jobs:
           arduino-cli compile --fqbn "$FQBN" --build-property "build.defines=-DDEFAULT_OLED=0" --output-dir build096 TeddyBuddy
           cp build096/TeddyBuddy.ino.merged.bin "dist/TeddyBuddy_full_${TAG}_0.96zoll.bin"
           ls -la dist
+
+      # Emulator-Variante: Meldungen über UART statt USB, sonst gleich
+      - name: Test-Firmware für den Emulator
+        run: |
+          arduino-cli compile --fqbn "${FQBN/CDCOnBoot=cdc/CDCOnBoot=default}" --output-dir buildqemu TeddyBuddy
+          cp buildqemu/TeddyBuddy.ino.merged.bin qemu_test.bin
+      - uses: actions/upload-artifact@v4
+        with: { name: qemu, path: qemu_test.bin }
 
       - uses: actions/upload-artifact@v4
         with:
