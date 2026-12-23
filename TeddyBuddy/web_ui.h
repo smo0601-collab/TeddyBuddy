@@ -378,7 +378,9 @@ Daten: <a href="https://creativecommons.tankerkoenig.de" target="_blank" rel="no
 
 <!-- ============ WLAN ============ -->
 <section class="panel" data-p="wifi">
-<div class="card"><h2>Verbindung</h2><div class="kv"><b>Verbunden mit</b><span id="w_ssid">–</span><b>Signal</b><span id="w_rssi">–</span><b>IP</b><span id="w_ip">–</span></div></div>
+<div class="card"><h2>Verbindung</h2><div class="kv"><b>Verbunden mit</b><span id="w_ssid">–</span><b>Signal</b><span id="w_rssi">–</span><b>IP</b><span id="w_ip">–</span></div>
+<label>Sendeleistung</label><select id="w_pow" onchange="powSave()"><option value="0">niedrig (verträgt jedes Board)</option><option value="1">mittel</option><option value="2">hoch</option></select>
+<p class="hint">Bei Abbrüchen oder einem Signal unter −75 dBm eine Stufe höher probieren. Klappt die Verbindung damit nicht, sendet TeddyBuddy von selbst wieder niedrig.</p></div>
 <div class="card"><h2>WLAN wechseln</h2>
 <div class="flex"><button class="btn" id="scanBtn" type="button" onclick="scan()">Netze suchen</button><span class="hint" id="scanInfo"></span></div>
 <div id="nets"></div>
@@ -562,10 +564,11 @@ async function spSave(list,toggle){const p={sp_on:$('#spOn').checked?1:0,sp_from
   if(list)spListSaved=$('#spList').value;toast(list?'Eigene Sprüche gespeichert':toggle?($('#spOn').checked?'Spruch des Tages an':'Spruch des Tages aus'):'Gespeichert');spToday()}catch(e){toast('Keine Verbindung',1)}}
 async function spShowNow(){try{const j=await (await fetch('/api/spruch?show=1',{method:'POST'})).json();toast(j.text?'Läuft auf dem Display':'Uhrzeit noch nicht bekannt',!j.text);if(j.text){$('#spText').textContent=j.text}}catch(e){toast('Keine Verbindung',1)}}
 
+async function powSave(){try{const j=await (await fetch('/api/settings',{method:'POST',body:new URLSearchParams({tx_pow:$('#w_pow').value})})).json();toast(j.ok?'Sendeleistung gespeichert':'Fehler',!j.ok)}catch(e){toast('Keine Verbindung',1)}}
 // ---- Protokoll ----
 const LV=['','⚠','✖'];
 function logRows(list,withCount){if(!list.length)return '<div class="empty" style="padding:6px 12px">Keine Einträge.</div>';
- return list.map(e=>{const m=esc(e.m).replace(/^\[([^\]]+)\]/,'<b>$1</b>');return '<div class="lr l'+(e.l||0)+(/^\[Start\]/.test(e.m)?' st':'')+(e.l?' lx':'')+'" title="'+esc(e.m)+'"><span class="lt">'+esc(e.t)+'</span><span class="lv">'+(LV[e.l]||'')+'</span><span class="lm">'+m+'</span>'+(withCount&&e.n>1?'<span class="ln">'+e.n+'×</span>':'')+'</div>'}).join('')}
+ return list.map(e=>{const m=esc(e.m).replace(/^\[([^\]]+)\]/,'<b>$1</b>');return '<div class="lr l'+(e.l||0)+(/^\[Start\]/.test(e.m)?' st':'')+(e.l?' lx':'')+'" title="'+esc(e.m)+'"><span class="lt">'+esc(e.t)+'</span><span class="lv">'+(LV[e.l]||'')+'</span><span class="lm">'+m+'</span>'+(withCount&&e.n>1?' <span class="ln">'+e.n+'×</span>':'')+'</div>'}).join('')}
 async function logLoad(){try{const j=await (await fetch('/api/log',{cache:'no-store'})).json();let l=j.entries||[];if($('#logFilter').value==='1')l=l.filter(e=>e.l>0);$('#logBox').innerHTML=logRows(l,0)}catch(e){}}
 async function errLoad(){try{const j=await (await fetch('/api/log?err=1',{cache:'no-store'})).json();
  $('#e_crash').textContent=j.crash;$('#e_wdt').textContent=j.wdt;$('#e_brown').textContent=j.brown;$('#e_wifi').textContent=j.wifi;
@@ -670,7 +673,7 @@ async function poll(){try{const s=await (await fetch('/api/status',{cache:'no-st
 // ---- Einstellungen ----
 async function loadCfg(){try{const s=await (await fetch('/api/settings',{cache:'no-store'})).json();
  for(const el of F.elements){if(!el.name||!(el.name in s))continue;if(el.type==='checkbox')el.checked=!!s[el.name];else el.value=s[el.name]}
- $('#alMax').value=s.alarm_max;$('#evQuiet').checked=!!s.ev_quiet;
+ $('#alMax').value=s.alarm_max;$('#w_pow').value=s.tx_pow||0;$('#evQuiet').checked=!!s.ev_quiet;
  $('#fuelKey').value='';$('#fuelKey').placeholder=s.fuel_key_set?'gespeichert (…'+s.fuel_key_end+') – leer lassen = behalten':'z. B. 00000000-0000-0000-0000-000000000000';$('#fuelDelBtn').style.display=s.fuel_key_set?'':'none';
  ckInfo();spFill(s);cyFill(s);brV.textContent=s.bright+' %';qbV.textContent=s.quiet_bright+' %';skV.textContent=['','wenig','gering','mittel','hoch','sehr hoch'][s.shake_sens];$('#mqSpeed').value=s.mq_speed;spV.textContent=s.mq_speed;
  const known=TZ.some(t=>t[0]===s.tz);$('#tzsel').value=known?s.tz:'custom';$('#tz').style.display=known?'none':'';$('#wssid').value=s.ssid||'';

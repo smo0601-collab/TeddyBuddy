@@ -387,14 +387,14 @@ Invoke-RestMethod "http://teddybuddy.local/api/notify?text=Kaffee%20ist%20fertig
 
 | Problem | Lösung |
 |---|---|
-| Nach dem Flashen kein Bild und kein Setup-WLAN | 1. USB abziehen und neu einstecken (nach BOOT + RESET wartet der ESP sonst auf ein weiteres Flashen). 2. Mindestens **v1.1.0** flashen: ältere Versionen nutzten einen Flash-Modus (QIO), mit dem nicht jedes Board startet. 3. Per USB in der *Console* `status` eingeben. |
+| Nach dem Flashen kein Bild und kein Setup-WLAN | 1. USB abziehen und neu einstecken (nach BOOT + RESET wartet der ESP sonst auf ein weiteres Flashen). 2. Mit *Erase Flash* löschen und die aktuelle `full`-Datei an **0x0** flashen. 3. Per USB in der *Console* `status` eingeben. |
 | Kein Bild, aber das Setup-WLAN ist da | Verkabelung prüfen: VCC an 3V3, GND an GND, SDA an GPIO 8, SCL an GPIO 9, nach Aufdruck. Das Dashboard zeigt an, ob das Display gefunden wurde, und unter *Start* das Bild, das zu sehen sein müsste. |
 | Nach dem Einrichten öffnet sich wieder das Setup-WLAN | Passwort vertippt oder reines 5-GHz-Netz (der ESP32-C3 kann nur 2,4 GHz). Noch einmal eintragen oder per USB: `wlan Name;Passwort` |
 | `U8g2lib.h: No such file or directory` | Bibliothek **U8g2** im Bibliotheksverwalter installieren |
 | „Sketch too big“ | Partition Scheme **Minimal SPIFFS (1.9MB APP with OTA…)** wählen |
 | Update: „Partition Could Not be Found“ / „Kein Update-Bereich“ | TeddyBuddy läuft noch mit „Huge APP“. Einmal per USB mit **ESP32C3 Dev Module** + **Minimal SPIFFS** flashen. |
 | Board verbindet sich nicht mit dem WLAN | Viele SuperMini-Boards haben eine schwache Antenne. `WIFI_TXPOWER_FIX 1` in `config.h` (Standard) hilft meist. Auch Abstand zum Router prüfen. |
-| WLAN geht nach einiger Zeit verloren | Der WLAN-Wächter verbindet automatisch neu. Unter *System* siehst du die Anzahl der Neuverbindungen und den letzten Abbruchgrund. |
+| WLAN geht nach einiger Zeit verloren | Der WLAN-Wächter verbindet automatisch neu. Hilft bei schwachem Signal: Dashboard → *WLAN* → **Sendeleistung** erhöhen. Unter *System* siehst du die Anzahl der Neuverbindungen und den letzten Abbruchgrund. |
 | `teddybuddy.local` geht nicht | Die IP-Adresse aus dem Display oder der Info-Folie verwenden (manche Android-Geräte können kein `.local`) |
 | 1,3"-Display geht beim Piepen aus | Die Firmware stellt es automatisch wieder her. Dauerhaft besser: 100 Ω vor den Buzzer, Kondensator ans Display, Display an 5V. |
 | Neigungssensor reagiert falsch | *Anzeige → Sensor-Test (live)* ansehen. SW-520D senkrecht einbauen, Empfindlichkeit anpassen. |

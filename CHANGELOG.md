@@ -2,12 +2,28 @@
 
 Alle Versionen von TeddyBuddy. Die neueste steht oben.
 
+## v1.1.1
+
+**WLAN**
+- **Sendeleistung einstellbar** (Dashboard → *WLAN*): niedrig wie bisher, mittel oder hoch. Klappt die Verbindung damit nicht, wird wieder niedrig gesendet.
+- Bei mehreren Routern oder Repeatern mit gleichem Namen nimmt TeddyBuddy beim Verbinden den stärksten.
+- Abbrüche stehen mit Grund in Klartext und letzter Signalstärke im Protokoll.
+- Wetter: nach einem Aussetzer neuer Versuch nach 1 Minute statt nach 15; gemeldet wird erst der dritte Fehlschlag in Folge.
+
+**Abstürze**
+- Das Fehlerprotokoll nennt nach einem Absturz Task, Grund und Programmadressen. Mit der `debug`-Datei des Releases und `tools/absturz.sh`
+  lassen sie sich in Quelltextzeilen übersetzen.
+- Laufzeit und freier Speicher stimmen jetzt auch bei Abstürzen direkt nach dem Start (bisher stand dort 0).
+- Vorsorglich mehr Stapelspeicher, und der erste Wetterabruf startet erst 5 s nach dem Verbinden.
+
+**Sonstiges**
+- Einstreuungen des eigenen Summers in den Touch-Sensor sind erwartet und stehen nicht mehr als Warnung im Protokoll.
+
 ## v1.1.0
 
 **Start & Verbindung**
-- **Startproblem behoben:** Die Firmware wird jetzt im Flash-Modus **DIO** gebaut. Mit dem bisherigen Modus (QIO) brach der Start im
-  ESP32-C3-Emulator ab; das passt zu Boards, die nach dem Flashen ganz dunkel bleiben. Wer v1.0.x per USB geflasht hat und nichts sieht,
-  flasht einmal die `full`-Datei von v1.1.0.
+- Die Firmware wird im Flash-Modus **DIO** gebaut, der mit allen Boards funktioniert. (Hier stand zunächst, der alte Modus QIO sei die Ursache für
+  dunkel bleibende Boards. Das hat sich nicht bestätigt: v1.0.2 lief auf dem betroffenen Board.)
 - **Läuft auch ohne Display:** Ein loses oder falsch gestecktes Display bremst nicht mehr alles aus. WLAN und Dashboard starten trotzdem, und das
   Display wird erkannt, sobald es wieder da ist.
 - **Display-Typ wird automatisch erkannt** (1,3" SH1106 / 0,96" SSD1306), weiterhin fest einstellbar. Die getrennte 0,96"-Datei entfällt.

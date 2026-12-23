@@ -56,6 +56,7 @@ jobs:
           mkdir -p dist
           cp build/TeddyBuddy.ino.merged.bin "dist/TeddyBuddy_full_${TAG}.bin"
           cp build/TeddyBuddy.ino.bin        "dist/TeddyBuddy_update_${TAG}.bin"
+          gzip -9c build/TeddyBuddy.ino.elf > "dist/TeddyBuddy_debug_${TAG}.elf.gz"   # zum Auswerten von Absturzadressen
           ls -la dist
 
       # Emulator-Variante: Meldungen über UART statt USB, sonst gleich
@@ -71,7 +72,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: TeddyBuddy-${{ steps.ver.outputs.tag }}
-          path: dist/*.bin
+          path: dist/*
 
       - name: Release erstellen oder aktualisieren
         if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
@@ -88,6 +89,7 @@ jobs:
             echo "|---|---|"
             echo "| \`TeddyBuddy_full_${TAG}.bin\` | **Komplette Firmware** für die Erstinstallation per USB, an Adresse **0x0** flashen. Danach startet das WLAN-Setup. |"
             echo "| \`TeddyBuddy_update_${TAG}.bin\` | **Update per WLAN** für einen eingerichteten TeddyBuddy. Die Einstellungen bleiben erhalten. |"
+            echo "| \`TeddyBuddy_debug_${TAG}.elf.gz\` | Nur zur Fehlersuche: übersetzt Absturzadressen (\`tools/absturz.sh\`). Nicht flashen. |"
             echo
             echo "### Erstinstallation (ohne Arduino IDE)"
             echo
@@ -109,10 +111,10 @@ jobs:
               echo "Release $TAG gibt es schon – für eine neue Version FW_VERSION in config.h erhöhen."
               exit 0
             fi
-            gh release upload "$TAG" dist/*.bin --clobber
+            gh release upload "$TAG" dist/* --clobber
             gh release edit "$TAG" --title "TeddyBuddy $TAG" --notes-file notes.md --latest
           else
-            gh release create "$TAG" dist/*.bin --target "$GITHUB_SHA" --title "TeddyBuddy $TAG" --notes-file notes.md --latest
+            gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "TeddyBuddy $TAG" --notes-file notes.md --latest
           fi
 
       # Flash-Seite (GitHub Pages). Läuft nur, wenn Pages in den Einstellungen eingeschaltet ist:

@@ -37,6 +37,7 @@
 #include <Update.h>
 #include <ArduinoOTA.h>
 #include <esp_ota_ops.h>
+#include "esp_core_dump.h"
 #include "faces.h"
 #include "web_ui.h"
 #include "sprueche.h"
@@ -50,6 +51,7 @@ struct Settings {
   String webPw;                      // Dashboard-Passwort für Benutzer "admin" (leer = kein Login)
   bool    oledAuto = true;       // Display-Typ beim Start selbst erkennen
   bool    wifiProven = false;    // hat mit diesen Zugangsdaten schon einmal geklappt
+  uint8_t txPow = 0;           // WLAN-Sendeleistung: 0 niedrig, 1 mittel, 2 hoch
   uint8_t oled = DEFAULT_OLED;   // 0 = 0,96" SSD1306, 1 = 1,3" SH1106
   bool    flip = false;
   uint8_t bright = 80;       // Helligkeit 1..100 %
@@ -445,6 +447,7 @@ void vplog(uint8_t lvl, const char* fmt, va_list ap) {
   while (n && (b[n - 1] == '\n' || b[n - 1] == '\r')) b[--n] = 0;
   Serial.printf("%s%s\n", lvl == LOG_ERR ? "FEHLER " : lvl == LOG_WARN ? "WARNUNG " : "", b);
   logAdd(lvl, b);
+  crashCtx.up = millis(); crashCtx.heapNow = ESP.getFreeHeap(); crashCtx.heapMin = ESP.getMinFreeHeap();   // auch schon beim Start
 }
 // wie Serial.printf, schreibt zusätzlich ins Protokoll (pwarn/perr auch ins Fehlerprotokoll)
 void plog(const char* fmt, ...)  { va_list ap; va_start(ap, fmt); vplog(LOG_INFO, fmt, ap); va_end(ap); }
@@ -475,6 +478,37 @@ String durText(uint32_t sec) {
   return b;
 }
 
+// Nach einem Absturz liegt ein Speicherabbild im Flash. Daraus die Stelle ins Protokoll schreiben;
+// mit der .elf-Datei des Releases lässt sie sich in Datei und Zeile übersetzen (tools/absturz.sh).
+// Zeilen bewusst kurz: das Fehlerprotokoll speichert 63 Zeichen je Eintrag.
+void logCrashSpot(bool now) {
+#if CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH && CONFIG_ESP_COREDUMP_DATA_FORMAT_ELF
+  if (esp_core_dump_image_check() != ESP_OK) return;
+  esp_core_dump_summary_t* c = (esp_core_dump_summary_t*)calloc(1, sizeof(esp_core_dump_summary_t));
+  if (!c) return;
+  if (esp_core_dump_get_summary(c) == ESP_OK) {
+    perr("[Absturz] %s in %.15s, Bau %.8s", now ? "Stelle" : "früherer", c->exc_task, (const char*)c->app_elf_sha256);
+    char reason[100] = "";
+    if (esp_core_dump_get_panic_reason(reason, sizeof(reason)) == ESP_OK && reason[0]) perr("[Absturz] Grund: %s", reason);
+    // Programmadresse, Rücksprung und mögliche Rücksprünge aus dem Stapel, je 5 pro Zeile
+    uint32_t a[15]; int n = 0;
+    a[n++] = c->exc_pc; a[n++] = c->ex_info.ra;
+    uint32_t words = min<uint32_t>(c->exc_bt_info.dump_size, sizeof(c->exc_bt_info.stackdump)) / 4;
+    for (uint32_t i = 0; i < words && n < 15; i++) {
+      uint32_t v; memcpy(&v, (const uint8_t*)c->exc_bt_info.stackdump + i * 4, 4);
+      if ((v >= 0x42000000 && v < 0x42200000) || (v >= 0x40380000 && v < 0x403A0000)) a[n++] = v;
+    }
+    for (int k = 0; k < n; k += 5) {
+      char l[56]; int len = 0;
+      for (int i = k; i < n && i < k + 5; i++) len += snprintf(l + len, sizeof(l) - len, " %08lx", (unsigned long)a[i]);
+      perr("[Absturz] %c%s", "ABC"[k / 5], l);
+    }
+  }
+  free(c);
+  esp_core_dump_image_erase();                          // nur einmal melden
+#endif
+}
+
 // beim Start: Startgrund protokollieren, bei Absturz/Watchdog/Brownout mit Umgebung als Fehler
 void logBoot() {
   esp_reset_reason_t r = esp_reset_reason();
@@ -494,9 +528,10 @@ void logBoot() {
       if (before.last[0]) perr("[Absturz] letzte Meldung: %s", before.last);
     }
   }
+  logCrashSpot(bad);
   memset(&crashCtx, 0, sizeof(crashCtx));
   crashCtx.magic = CRASH_MAGIC;
-  if (bad) errSave();                                   // sofort sichern – falls gleich wieder etwas passiert
+  if (bad || errDirty) errSave();                                   // sofort sichern – falls gleich wieder etwas passiert
 }
 
 // Neustart mit vorher gesichertem Fehlerprotokoll
@@ -608,6 +643,7 @@ void loadSettings() {
   // Update von einer Version ohne Erkennung: den dort eingestellten Typ unverändert lassen
   cfg.oledAuto    = prefs.getBool("oledAuto", !prefs.isKey("oled"));
   cfg.wifiProven  = prefs.getBool("wifiOk", prefs.isKey("ssid"));
+  cfg.txPow       = min<uint8_t>(prefs.getUChar("txPow", 0), 2);
   cfg.flip        = prefs.getBool("flip", false);
   cfg.bright      = constrain(prefs.getUChar("bright", 80), 1, 100);
   cfg.quietOn     = prefs.getBool("qOn", false);
@@ -666,6 +702,7 @@ void saveSettings() {
   prefs.putUChar("oled", cfg.oled);
   prefs.putBool("oledAuto", cfg.oledAuto);
   prefs.putBool("wifiOk", cfg.wifiProven);
+  prefs.putUChar("txPow", cfg.txPow);
   prefs.putBool("flip", cfg.flip);
   prefs.putUChar("bright", cfg.bright);
   prefs.putBool("qOn", cfg.quietOn);
@@ -1617,7 +1654,10 @@ float jnum(const String& s, const char* key) {
   return s.substring(p + k.length(), p + k.length() + 12).toFloat();
 }
 
+uint8_t wxFails = 0;                                      // Fehlversuche in Folge
+bool wxRetry = false;                                     // letzter Abruf fehlgeschlagen: nach 1 min erneut
 void fetchWeather() {
+  wxRetry = false;
   WiFiClientSecure cl;
   cl.setInsecure();
   HTTPClient http;
@@ -1630,6 +1670,7 @@ void fetchWeather() {
   if (!http.begin(cl, url)) return;
   int code = http.GET();
   if (code == 200) {
+    wxFails = 0;
     String b = http.getString();
     int p = b.indexOf("\"current\":{");
     if (p >= 0) {
@@ -1645,7 +1686,13 @@ void fetchWeather() {
       }
     }
   } else {
-    pwarn("[Wetter] HTTP-Fehler %d\n", code);
+    // ein einzelner Aussetzer ist normal, wird in 1 min wiederholt
+    if (wxFails < 250) wxFails++;
+    wxRetry = true;
+    if (wxFails == 3) pwarn("[Wetter] 3x nicht abrufbar (%s %d)", code < 0 ? "keine Verbindung," : "HTTP", code);
+    else Serial.printf("[Wetter] Abruf fehlgeschlagen (%d)\n", code);
+    http.end();
+    return;
   }
   http.end();
 }
@@ -1928,6 +1975,7 @@ extern volatile uint8_t dnsFails;
 
 void weatherTask(void*) {
   uint32_t lastDns = 0;
+  vTaskDelay(pdMS_TO_TICKS(5000));                        // nicht alles in der ersten Sekunde nach dem Verbinden
   for (;;) {
     uint32_t now = millis();
     // Lebt die Verbindung wirklich? Alle 2 min DNS testen; 3 Fehler in Folge -> neu verbinden
@@ -1937,7 +1985,7 @@ void weatherTask(void*) {
       if (WiFi.hostByName("pool.ntp.org", ip) == 1 && ip != IPAddress(0, 0, 0, 0)) dnsFails = 0;
       else { dnsFails = dnsFails + 1; if (dnsFails >= 3) { dnsFails = 0; wifiForce = true; } }
     }
-    bool due = wxForce || (now - wxLast > WEATHER_INTERVAL_MS) || (!wxValid && now - wxLast > 60000);
+    bool due = wxForce || (now - wxLast > WEATHER_INTERVAL_MS) || ((!wxValid || wxRetry) && now - wxLast > 60000);
     if (wifiOk() && due) {
       wxForce = false;
       fetchWeather();
@@ -4082,7 +4130,7 @@ void pollTouch() {
     if (raw) {
       tPressAt = tRawSince; longFired = false; setupFired = false;
       tIgnore = !ringing() && (int32_t)(tRawSince - touchQuietUntil) < 0;
-      if (tIgnore) { touchGlitches++; glitchLog("während Motor/Summer"); }
+      if (tIgnore) { touchGlitches++; }   // der eigene Summer/Motor streut ein: erwartet, nur zählen
     } else {
       uint32_t dur = tRawSince - tPressAt;
       if (!tIgnore && !longFired) {
@@ -4351,6 +4399,7 @@ void drawPortal() {
 
 void wifiPrepare();
 void wifiBegin();
+void wifiSetPower(bool safe);
 void wifiMarkProven() {
   if (cfg.wifiProven) return;
   cfg.wifiProven = true;
@@ -4375,6 +4424,7 @@ bool connectWifi() {
     }
     d->sendBuffer();
     dots++;
+    if (dots == 30) wifiSetPower(true);                  // nach 7,5 s: verträgt das Board die höhere Leistung nicht?
     delay(250);
   }
   return wifiOk();
@@ -4400,7 +4450,32 @@ volatile uint8_t dnsFails = 0;
 volatile int     wifiLastReason = 0;
 bool     wifiHardReset = false;
 
+int8_t wifiLastRssi = 0;                  // Signal kurz vor einem Abbruch
+
+// Abbruchgrund in Klartext
+const char* wifiReasonText(int r) {
+  switch (r) {
+    case 2: case 15: case 202: case 204: return "Passwort falsch?";
+    case 4:   return "wegen Funkstille getrennt";
+    case 8:   return "Verbindung beendet";
+    case 200: return "Router nicht zu hören";
+    case 201: return "WLAN nicht gefunden";
+    case 203: case 205: return "Aufbau gescheitert";
+    default:  return "sonstiges";
+  }
+}
+
+// Sendeleistung: 0 = niedrig (8,5 dBm, verträgt jedes Board), 1 = mittel, 2 = hoch.
+// Kommt damit keine Verbindung zustande, wird vorübergehend wieder niedrig gesendet.
+void wifiSetPower(bool safe) {
+#if WIFI_TXPOWER_FIX
+  WiFi.setTxPower(safe || cfg.txPow == 0 ? WIFI_POWER_8_5dBm : cfg.txPow == 1 ? WIFI_POWER_13dBm : WIFI_POWER_19_5dBm);
+#endif
+}
+
 void wifiPrepare() {
+  WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);              // mehrere Router/Repeater mit gleichem Namen:
+  WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);          // den stärksten nehmen, nicht den ersten
   WiFi.setHostname(cfg.host.c_str());
   WiFi.setAutoReconnect(true);
   WiFi.setSleep(false);                   // Modem-Schlaf aus: stabiler und schneller erreichbar
@@ -4408,9 +4483,7 @@ void wifiPrepare() {
 
 void wifiBegin() {
   WiFi.begin(cfg.ssid.c_str(), cfg.pass.c_str());
-#if WIFI_TXPOWER_FIX
-  WiFi.setTxPower(WIFI_POWER_8_5dBm);
-#endif
+  wifiSetPower(wifiTries >= 2);
 }
 
 bool wifiReallyOk() {
@@ -4427,13 +4500,17 @@ void wifiWatchdog() {
     wifiLostSince = now - 10001;
     wifiLastTry = 0;
   }
-  if (wifiReallyOk() && wifiLostSince == 0) { wifiTries = 0; return; }
+  if (wifiReallyOk() && wifiLostSince == 0) {
+    static uint32_t lastR = 0;
+    if (since(lastR) > 3000) { lastR = now; int v = WiFi.RSSI(); if (v < 0) wifiLastRssi = v; }
+    wifiTries = 0; return;
+  }
   if (wifiReallyOk()) {                   // gerade wieder verbunden
     plog("[WLAN] wieder verbunden nach %lu s\n", (unsigned long)((now - wifiLostSince) / 1000));
     wifiLostSince = 0; wifiTries = 0;
     return;
   }
-  if (!wifiLostSince) { wifiLostSince = now; errs.wifi++; pwarn("[WLAN] Verbindung verloren (Grund %d)", wifiLastReason); return; }
+  if (!wifiLostSince) { wifiLostSince = now; errs.wifi++; pwarn("[WLAN] weg: %s (%d, zuletzt %d dBm)", wifiReasonText(wifiLastReason), wifiLastReason, wifiLastRssi); return; }
   uint32_t lost = now - wifiLostSince;
   if (lost > WIFI_RESTART_AFTER_MS) {
     perr("[WLAN] seit langem keine Verbindung - Neustart");
@@ -4555,6 +4632,7 @@ void handleGetSettings() {
   j += ",\"city\":\"" + jsonEsc(cfg.city) + "\"";
   j += ",\"tz\":\"" + jsonEsc(cfg.tz) + "\"";
   j += ",\"oled\":" + String(cfg.oledAuto ? 2 : cfg.oled);
+  j += ",\"tx_pow\":" + String(cfg.txPow);
   j += ",\"flip\":" + String(B(cfg.flip));
   j += ",\"bright\":" + String(cfg.bright);
   j += ",\"quiet_on\":" + String(B(cfg.quietOn));
@@ -4638,6 +4716,7 @@ void handleSaveSettings() {
   if (server.hasArg("oled")) {
     if (setOledChoice(server.arg("oled").toInt())) restart = true;
   }
+  if (server.hasArg("tx_pow")) { cfg.txPow = constrain(server.arg("tx_pow").toInt(), 0, 2); wifiSetPower(false); }
   if (argBool("flip", cfg.flip)) d->setFlipMode(cfg.flip ? 1 : 0);
   if (server.hasArg("bright")) cfg.bright = constrain(server.arg("bright").toInt(), 1, 100);
   argBool("quiet_on", cfg.quietOn);
@@ -5268,6 +5347,9 @@ void bootAnimation() {
 // =====================================================================
 //  setup / loop
 // =====================================================================
+// Reserve für verschachtelte Aufrufe (Webseite, Protokoll, Speichern); Standard wären 8 KB
+SET_LOOP_TASK_STACK_SIZE(16 * 1024);
+
 void setup() {
   Serial.begin(115200);
 #if ARDUINO_USB_CDC_ON_BOOT
@@ -5319,7 +5401,7 @@ void setup() {
     startMdns();
     showMsg("Verbunden!", WiFi.localIP().toString(), cfg.host + ".local", 4000);
   } else if (!cfg.wifiProven) {            // neue Zugangsdaten haben noch nie geklappt: wohl vertippt
-    perr("[WLAN] '%s' klappt nicht (Grund %d) - Setup-Portal bleibt offen", cfg.ssid.c_str(), wifiLastReason);
+    perr("[WLAN] '%s' klappt nicht: %s (Grund %d) - Setup-Portal offen", cfg.ssid.c_str(), wifiReasonText(wifiLastReason), wifiLastReason);
     startPortal();
   } else {
     perr("[WLAN] Verbindung fehlgeschlagen - Offline-Modus");
@@ -5327,7 +5409,7 @@ void setup() {
   }
 
   setupServer();
-  xTaskCreate(weatherTask, "weather", 10240, nullptr, 1, nullptr);
+  xTaskCreate(weatherTask, "weather", 12288, nullptr, 1, nullptr);
   lastActivity = millis();
   nextBlink = millis() + 2000;
 }
@@ -5336,7 +5418,8 @@ void loop() {
 #ifdef STARTTEST
   static uint32_t loops = 0, t0 = millis(); loops++;
   if (millis() - t0 >= 5000) { Serial.printf("[Test] %lu Durchläufe in 5 s, %u Byte frei, Modus %s\n", (unsigned long)loops, (unsigned)ESP.getFreeHeap(), MODE_NAMES[mode]); loops = 0; t0 = millis();
-    static uint8_t k = 0; setEmotion((Emotion)(k++ * 3 % E_COUNT), 0); if (k == 3) enterInfo(); if (k == 5) showClock(); }
+    static uint8_t k = 0; setEmotion((Emotion)(k++ * 3 % E_COUNT), 0); if (k == 3) enterInfo(); if (k == 5) showClock();
+    if (k == 7) { Serial.println("[Test] Absturz ausloesen"); Serial.flush(); *(volatile int*)4 = 1; } }
 #else
   server.handleClient();
 #endif

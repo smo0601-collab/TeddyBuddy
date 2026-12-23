@@ -97,6 +97,7 @@ Diese Kurzformen gehen auch: `happy`/`smile` → cute · `kiss` → kissou · `h
 | `host` | Gerätename (`host.local`) |
 | `oled` | `0` = 0,96" SSD1306, `1` = 1,3" SH1106, `2` = automatisch erkennen (Neustart) |
 | `flip` | Display um 180° drehen |
+| `tx_pow` | WLAN-Sendeleistung: `0` niedrig (8,5 dBm), `1` mittel (13 dBm), `2` hoch (19,5 dBm) |
 | `bright` | Helligkeit normal (1–100) |
 | `quiet_on`, `quiet_from`, `quiet_to` | Ruhemodus-Zeitplan (`HH:MM`) |
 | `quiet_bright`, `quiet_disp`, `quiet_mute`, `quiet_novibe` | Ruhemodus: Helligkeit, Anzeige (0 Gesicht, 1 Schlaf, 2 Uhr, 3 aus), Ton aus, Vibration aus |
