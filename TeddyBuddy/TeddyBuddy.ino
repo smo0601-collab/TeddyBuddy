@@ -31,6 +31,7 @@
 #include <WiFiClientSecure.h>
 #include <Wire.h>
 #include <U8g2lib.h>
+#include <lwip/netdb.h>
 #include <time.h>
 #include <sys/time.h>
 #include <math.h>
@@ -1654,11 +1655,36 @@ float jnum(const String& s, const char* key) {
   return s.substring(p + k.length(), p + k.length() + 12).toFloat();
 }
 
+// Eigene Namensauflösung statt WiFi.hostByName(): Der ESP32-Core 3.2.0 (auch noch 3.3.0) leert darin nach jedem Verbindungswechsel den
+// DNS-Speicher ohne die nötige Sperre. Fragt gleichzeitig die Uhrzeit-Synchronisierung an, stürzt das Gerät ab
+// ("assert failed: udp_new_ip_type", v1.0.2 bis v1.1.1). lwip_getaddrinfo() sperrt richtig.
+bool resolveHost(const char* host, IPAddress& ip) {
+  struct addrinfo hints; memset(&hints, 0, sizeof(hints));
+  hints.ai_family = AF_INET; hints.ai_socktype = SOCK_STREAM;
+  struct addrinfo* res = nullptr;
+  if (lwip_getaddrinfo(host, nullptr, &hints, &res) != 0 || !res) return false;
+  ip = IPAddress(((struct sockaddr_in*)res->ai_addr)->sin_addr.s_addr);
+  lwip_freeaddrinfo(res);
+  return ip != IPAddress(0, 0, 0, 0);
+}
+
+// HTTPS-Client, der diese Auflösung benutzt (HTTPClient ruft genau dieses connect auf)
+class SafeClient : public WiFiClientSecure {
+ public:
+  using WiFiClientSecure::connect;
+  int connect(const char* host, uint16_t port, int32_t timeout) override {
+    IPAddress ip;
+    if (!resolveHost(host, ip)) return 0;
+    _timeout = timeout;
+    return WiFiClientSecure::connect(ip, port, host, nullptr, nullptr, nullptr);
+  }
+};
+
 uint8_t wxFails = 0;                                      // Fehlversuche in Folge
 bool wxRetry = false;                                     // letzter Abruf fehlgeschlagen: nach 1 min erneut
 void fetchWeather() {
   wxRetry = false;
-  WiFiClientSecure cl;
+  SafeClient cl;
   cl.setInsecure();
   HTTPClient http;
   http.setTimeout(9000);
@@ -1832,7 +1858,7 @@ class FuelParser : public Stream {
 
 void fetchFuel() {
   if (!cfg.fuelKey.length()) return;
-  WiFiClientSecure cl;
+  SafeClient cl;
   cl.setInsecure();
   HTTPClient http;
   http.setTimeout(12000);
@@ -1982,7 +2008,7 @@ void weatherTask(void*) {
     if (wifiOk() && now - lastDns > 120000) {
       lastDns = now;
       IPAddress ip;
-      if (WiFi.hostByName("pool.ntp.org", ip) == 1 && ip != IPAddress(0, 0, 0, 0)) dnsFails = 0;
+      if (resolveHost("pool.ntp.org", ip)) dnsFails = 0;
       else { dnsFails = dnsFails + 1; if (dnsFails >= 3) { dnsFails = 0; wifiForce = true; } }
     }
     bool due = wxForce || (now - wxLast > WEATHER_INTERVAL_MS) || ((!wxValid || wxRetry) && now - wxLast > 60000);

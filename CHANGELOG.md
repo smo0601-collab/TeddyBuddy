@@ -2,6 +2,12 @@
 
 Alle Versionen von TeddyBuddy. Die neueste steht oben.
 
+## v1.1.2
+
+- **Absturz behoben** (`assert failed: udp_new_ip_type`): Er konnte nach dem Verbinden oder nach einem WLAN-Abbruch auftreten, wenn der Wetter-, Sprit- oder
+  Verbindungstest eine Adresse nachschlug, während gerade die Uhrzeit abgefragt wurde. Ursache ist ein Fehler im ESP32-Core; TeddyBuddy umgeht die
+  betroffene Funktion jetzt. Betroffen waren alle Versionen bis v1.1.1.
+
 ## v1.1.1
 
 **WLAN**

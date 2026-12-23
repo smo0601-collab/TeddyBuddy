@@ -4,7 +4,7 @@
 //  ESP32-C3 SuperMini + OLED 128x64 (0,96" SSD1306 oder 1,3" SH1106)
 // =====================================================================
 
-#define FW_VERSION      "1.1.1"
+#define FW_VERSION      "1.1.2"
 #define DEVICE_NAME     "TeddyBuddy"
 
 // ---------- I2C OLED ----------
