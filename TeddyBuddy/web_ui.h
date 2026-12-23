@@ -185,6 +185,7 @@ const char DASH_HTML[] PROGMEM = R"HTML(<!doctype html><html lang="de"><head><me
 
 <!-- ============ START ============ -->
 <section class="panel" data-p="start">
+<div class="card wide" id="newFw" style="display:none;margin:0"><div class="flex"><b>Neue Version <span id="newFwV"></span> ist da.</b><button class="btn pri" type="button" onclick="document.querySelector('.tab[data-t=sys]').click();$('#o_card').scrollIntoView()">Zum Update</button></div></div>
 <div class="card wide warn" id="noOled" style="display:none;margin:0"><b>Ich finde mein Display nicht.</b> USB abziehen und die vier Kabel prüfen: VCC an 3V3, GND an GND, SDA an GPIO 8, SCL an GPIO 9. Es zählt der Aufdruck auf der Platine. Danach erkenne ich es von selbst.</div>
 <div class="card" id="liveCard"><h2>Das zeige ich gerade</h2><div class="bearface"><canvas id="live" width="128" height="64" role="img" aria-label="Aktuelles Displaybild"></canvas></div>
 <div class="seg" style="margin-top:14px"><button class="btn" onclick="act('/api/tap',1)">Tippen</button><button class="btn" onclick="act('/api/double',1)">2×</button><button class="btn" onclick="quiet('toggle')">3×</button><button class="btn" onclick="act('/api/long',1)">Halten</button></div></div>
@@ -409,14 +410,18 @@ Daten: <a href="https://creativecommons.tankerkoenig.de" target="_blank" rel="no
 <p class="hint">Ist ein Passwort gesetzt, fragt der Browser beim Öffnen nach Benutzer <b>admin</b> und Passwort. Skripte brauchen dann
 <code>curl -u admin:PASSWORT …</code>. Passwort vergessen? 5 Sekunden auf den Touch halten öffnet das Setup-Portal, dort kannst du es neu setzen.
 Hinweis: Die Anmeldung schützt vor fremdem Zugriff im Heimnetz, ist aber nicht verschlüsselt (kein HTTPS).</p></div>
-<div class="card"><h2>Firmware-Update per WLAN</h2>
+<div class="card" id="o_card"><h2>Firmware-Update per WLAN</h2>
 <div class="kv"><b>Installiert</b><span id="u_fw">–</span><b>Update möglich</b><span id="u_ota">–</span></div>
 <div id="u_warn" class="warn" style="display:none"><b>Noch kein Update per WLAN möglich:</b> TeddyBuddy läuft mit einem Partitionsschema ohne zweiten App-Bereich (z.&nbsp;B. „Huge APP“).<br>
 Einmal per USB flashen mit:<br>• <b>Board: „ESP32C3 Dev Module“</b> (der Eintrag „Nologo ESP32C3 Super Mini“ bietet das passende Schema nicht an)<br>
 • <b>Partition Scheme: „Minimal SPIFFS (1.9MB APP with OTA/128KB SPIFFS)“</b><br>• USB CDC On Boot: Enabled<br>Die Einstellungen bleiben erhalten. Danach gehen alle weiteren Updates per WLAN.</div>
-<label>Update-Datei (<code>TeddyBuddy_update_v….bin</code>)</label><input type="file" id="u_file" accept=".bin">
+<div class="flex" style="margin-top:10px"><button class="btn pri" type="button" id="o_btn" onclick="onlGo()">Nach Update suchen</button><span class="hint" id="o_msg"></span></div>
+<div class="bar"><i id="o_bar"></i></div>
+<label class="tg"><span>Täglich nach Updates suchen</span><input type="checkbox" id="o_auto" onchange="onlAuto()"></label>
+<p class="hint">Sucht auf GitHub nach einer neuen Version. Installiert wird nur, wenn du es bestätigst. <a href="https://github.com/smo0601-collab/TeddyBuddy/releases" target="_blank" rel="noopener">Was ist neu?</a></p>
+<label>Oder von Hand: Update-Datei (<code>TeddyBuddy_update_v….bin</code>)</label><input type="file" id="u_file" accept=".bin">
 <div id="u_pwrow" style="display:none"><label>Update-Passwort</label><input type="password" id="u_pw" autocomplete="off"></div>
-<div class="flex" style="margin-top:10px"><button class="btn pri" id="u_btn" onclick="doUpdate()">Update installieren</button><span class="hint" id="u_msg"></span></div>
+<div class="flex" style="margin-top:10px"><button class="btn" id="u_btn" onclick="doUpdate()">Datei installieren</button><span class="hint" id="u_msg"></span></div>
 <div class="bar"><i id="u_bar"></i></div>
 <p class="hint">Die Einstellungen (WLAN, Ort, Ruhemodus …) bleiben erhalten. Während des Updates TeddyBuddy nicht ausschalten.
 Auch in der Arduino IDE erscheint TeddyBuddy als Netzwerk-Port (<i>name</i>.local).</p>
@@ -647,6 +652,7 @@ async function quiet(st){const r=await act('/api/quiet?state='+st,1);if(r&&r.ok)
 function up(s){const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return(d?d+'d ':'')+h+'h '+m+'m'}
 async function poll(){try{const s=await (await fetch('/api/status',{cache:'no-store'})).json();
  $('#dot').className='dot on';$('#title').textContent=s.name;$('#ftFw').textContent='Firmware '+s.fw;$('#subline').textContent=s.host+'.local · '+s.ip;
+ $('#newFw').style.display=s.new_fw?'':'none';$('#newFwV').textContent=s.new_fw?'v'+s.new_fw:'';if(!updBusy&&s.new_fw)onlNew(s.new_fw);
  $('#noOled').style.display=s.oled_ok===false?'':'none';$('#s_mode').textContent=s.mode;$('#s_emo').textContent=(EMO.find(e=>e[0]===s.emotion)||[0,0,s.emotion])[2];$('#s_time').textContent=s.time||'nicht synchronisiert';
  $('#s_wx').textContent=s.wx?(s.wx.temp.toFixed(1)+' °C · '+s.wx.text+' · '+s.city):'noch keine Daten';
  isQuiet=!!s.quiet;$('#s_quiet').textContent=(s.quiet?'aktiv':'aus')+(s.quiet_mode==='auto'?' (Zeitplan)':' (manuell)');$('#s_br').textContent=s.bright+' %';
@@ -673,7 +679,7 @@ async function poll(){try{const s=await (await fetch('/api/status',{cache:'no-st
 // ---- Einstellungen ----
 async function loadCfg(){try{const s=await (await fetch('/api/settings',{cache:'no-store'})).json();
  for(const el of F.elements){if(!el.name||!(el.name in s))continue;if(el.type==='checkbox')el.checked=!!s[el.name];else el.value=s[el.name]}
- $('#alMax').value=s.alarm_max;$('#w_pow').value=s.tx_pow||0;$('#evQuiet').checked=!!s.ev_quiet;
+ $('#alMax').value=s.alarm_max;$('#w_pow').value=s.tx_pow||0;$('#o_auto').checked=!!s.upd_auto;$('#evQuiet').checked=!!s.ev_quiet;
  $('#fuelKey').value='';$('#fuelKey').placeholder=s.fuel_key_set?'gespeichert (…'+s.fuel_key_end+') – leer lassen = behalten':'z. B. 00000000-0000-0000-0000-000000000000';$('#fuelDelBtn').style.display=s.fuel_key_set?'':'none';
  ckInfo();spFill(s);cyFill(s);brV.textContent=s.bright+' %';qbV.textContent=s.quiet_bright+' %';skV.textContent=['','wenig','gering','mittel','hoch','sehr hoch'][s.shake_sens];$('#mqSpeed').value=s.mq_speed;spV.textContent=s.mq_speed;
  const known=TZ.some(t=>t[0]===s.tz);$('#tzsel').value=known?s.tz:'custom';$('#tz').style.display=known?'none':'';$('#wssid').value=s.ssid||'';
@@ -704,6 +710,27 @@ function doUpdate(){const f=$('#u_file').files[0];if(!f){toast('Bitte .bin-Datei
   else{updBusy=false;$('#u_btn').disabled=false;$('#u_bar').style.width='0';$('#u_msg').textContent='Fehler: '+(j.err||x.status);toast('Update fehlgeschlagen',1)}};
  x.onerror=()=>{updBusy=false;$('#u_btn').disabled=false;$('#u_msg').textContent='Verbindung abgebrochen';toast('Verbindung abgebrochen',1)};
  x.send(fd)}
+// Online-Update
+let onlVer='';
+function onlNew(v){if(onlVer===v)return;onlVer=v;$('#o_btn').textContent='v'+v+' installieren';$('#o_msg').textContent='Neue Version gefunden'}
+async function onlAuto(){try{const j=await (await fetch('/api/settings',{method:'POST',body:new URLSearchParams({upd_auto:$('#o_auto').checked?1:0})})).json();toast(j.ok?'Gespeichert':'Fehler',!j.ok)}catch(e){toast('Keine Verbindung',1)}}
+async function onlGo(){if(updBusy)return;const inst=!!onlVer,m=$('#o_msg'),b=$('#o_btn');
+ if(inst&&!confirm('Version '+onlVer+' laden und installieren? TeddyBuddy startet danach neu.'))return;
+ updBusy=true;b.disabled=$('#u_btn').disabled=true;m.textContent=inst?'Starte…':'Suche…';
+ const end=(t,bad)=>{updBusy=false;b.disabled=$('#u_btn').disabled=false;$('#o_bar').style.width='0';m.textContent=t;if(bad)toast(t,1)};
+ try{const j=await (await fetch(inst?'/api/update/online':'/api/update/check',{method:'POST',body:new URLSearchParams(inst?{pw:$('#u_pw').value||''}:{})})).json();
+  if(!j.ok){end(j.err,1);return}}catch(e){end('Keine Verbindung',1);return}
+ let miss=0,seen=0;
+ for(;;){await new Promise(r=>setTimeout(r,1000));let j;
+  try{j=await (await fetch('/api/update/online',{cache:'no-store'})).json();miss=0}catch(e){if(inst&&seen>=90){break}if(++miss>30){end('TeddyBuddy antwortet nicht',1);return}continue}
+  if(j.state==='check')continue;
+  if(j.state==='load'){seen=j.pct;$('#o_bar').style.width=j.pct+'%';m.textContent='Lade… '+j.pct+' %';continue}
+  if(j.state==='done'){break}
+  if(inst&&j.fw===onlVer)break;
+  if(j.state==='error'){end('Fehler: '+j.err,1);return}
+  if(j.newer){end('Neue Version gefunden');onlVer='';onlNew(j.ver)}else end('v'+j.fw+' ist aktuell');
+  return}
+ $('#o_bar').style.width='100%';m.textContent='Installiert, TeddyBuddy startet neu…';await waitReboot();onlVer='';b.textContent='Nach Update suchen';b.disabled=$('#u_btn').disabled=false;m.textContent=$('#u_msg').textContent;$('#u_msg').textContent='';$('#o_bar').style.width='0'}
 async function waitReboot(){const t0=Date.now();await new Promise(r=>setTimeout(r,5000));
  while(Date.now()-t0<60000){try{const s=await (await fetch('/api/status',{cache:'no-store'})).json();updBusy=false;
   $('#u_msg').textContent='Fertig – läuft jetzt mit v'+s.fw;toast('Update erfolgreich: v'+s.fw);$('#u_bar').style.width='0';poll();return}catch(e){}

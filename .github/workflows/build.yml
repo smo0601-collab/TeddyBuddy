@@ -104,7 +104,7 @@ jobs:
             echo
             echo "### Update per WLAN"
             echo
-            echo "Dashboard \`http://teddybuddy.local\` → **System → Firmware-Update per WLAN** → \`TeddyBuddy_update_${TAG}.bin\` → *Update installieren*."
+            echo "Dashboard \`http://teddybuddy.local\` → **System → Firmware-Update per WLAN** → \`TeddyBuddy_update_${TAG}.bin\` → *Datei installieren*. Ab v1.2.0 geht es dort auch direkt online."
           } >> notes.md
           if gh release view "$TAG" >/dev/null 2>&1; then
             if [[ "$GITHUB_REF" == refs/heads/main && "$GITHUB_EVENT_NAME" == push ]]; then

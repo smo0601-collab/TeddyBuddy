@@ -69,7 +69,7 @@ Pixel für Pixel wie auf dem OLED.
 | **Text** | Lauftext oder stehender Text, mit Umlauten, ß, €, ° |
 | **Ruhemodus** | nach Zeitplan oder per 3× Tippen: gedimmt, ohne Ton, mit Schlafgesicht, Uhr oder Display aus |
 | **Web-Dashboard** | alles einstellbar im Browser, fürs Handy optimiert |
-| **Update per WLAN** | `.bin`-Datei im Dashboard hochladen oder per Arduino IDE über das Netzwerk |
+| **Update per WLAN** | findet neue Versionen selbst und installiert sie auf Knopfdruck; auch `.bin`-Datei im Dashboard hochladen oder per Arduino IDE über das Netzwerk |
 | **Live-Bild** | das Dashboard zeigt, was gerade auf dem Display zu sehen ist |
 | **Bauchplatten** | Platte im Dashboard antippen, und TeddyBuddy zeigt im Leerlauf dazu passende Launen |
 | **Sicherung** | Einstellungen, Sprüche, Wecker und Termine als Datei sichern und wiederherstellen |
@@ -348,15 +348,21 @@ Klingelt gerade ein Wecker, erscheint oben auf jeder Seite eine Leiste mit *Schl
 
 ## Firmware-Update per WLAN
 
+**Online (ab v1.2.0):** Dashboard → **System → Firmware-Update per WLAN** → *Nach Update suchen* → *vX.Y.Z installieren*. TeddyBuddy lädt die Version
+direkt von GitHub und startet neu. Einmal am Tag sucht er selbst; das lässt sich dort abschalten. Installiert wird nie ohne Bestätigung.
+Eigener Fork? `UPDATE_REPO` in `config.h` anpassen.
+
+**Von Hand:**
+
 1. Die neueste **`TeddyBuddy_update_vX.Y.Z.bin`** aus den [**neuesten Release**](../../releases/latest) herunterladen
-2. Dashboard → **System → Firmware-Update per WLAN** → Datei wählen → *Update installieren*
+2. Dashboard → **System → Firmware-Update per WLAN** → Datei wählen → *Datei installieren*
 3. Das Display zeigt einen Fortschrittsbalken. TeddyBuddy startet neu, alle Einstellungen bleiben erhalten.
 
 **Alternativ** erscheint TeddyBuddy in der Arduino IDE unter *Werkzeuge → Port* als Netzwerk-Port. Dann einfach *Hochladen*.
 
 - TeddyBuddy prüft jede Datei vorher. Angenommen wird nur echte App-Firmware für den ESP32-C3; Komplett-, Bootloader- und
   Partitionsdateien werden abgelehnt, damit man ihn nicht versehentlich lahmlegt.
-- Unter *System* lässt sich ein **Update-Passwort** festlegen. Es gilt für den Web-Upload und die Arduino IDE.
+- Unter *System* lässt sich ein **Update-Passwort** festlegen. Es gilt für Online-Update, Web-Upload und die Arduino IDE.
 - Eine eigene Update-Datei erstellst du in der Arduino IDE mit *Sketch → Kompilierte Binärdatei exportieren*.
   Gebraucht wird `TeddyBuddy.ino.bin`, nicht `…merged.bin` oder `…bootloader.bin`.
 

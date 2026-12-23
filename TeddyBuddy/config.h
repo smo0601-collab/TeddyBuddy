@@ -4,8 +4,13 @@
 //  ESP32-C3 SuperMini + OLED 128x64 (0,96" SSD1306 oder 1,3" SH1106)
 // =====================================================================
 
-#define FW_VERSION      "1.1.2"
+#define FW_VERSION      "1.2.0"
 #define DEVICE_NAME     "TeddyBuddy"
+
+// GitHub-Repository, aus dessen Releases das Online-Update kommt (Dateien: TeddyBuddy_update_vX.Y.Z.bin)
+#ifndef UPDATE_REPO
+#define UPDATE_REPO     "smo0601-collab/TeddyBuddy"
+#endif
 
 // ---------- I2C OLED ----------
 // Standard-I2C des ESP32-C3 SuperMini: SDA = GPIO8, SCL = GPIO9

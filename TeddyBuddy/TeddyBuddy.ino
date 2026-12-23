@@ -39,6 +39,8 @@
 #include <ArduinoOTA.h>
 #include <esp_ota_ops.h>
 #include "esp_core_dump.h"
+#include "esp_http_client.h"
+#include "esp_crt_bundle.h"
 #include "faces.h"
 #include "web_ui.h"
 #include "sprueche.h"
@@ -52,6 +54,7 @@ struct Settings {
   String webPw;                      // Dashboard-Passwort für Benutzer "admin" (leer = kein Login)
   bool    oledAuto = true;       // Display-Typ beim Start selbst erkennen
   bool    wifiProven = false;    // hat mit diesen Zugangsdaten schon einmal geklappt
+  bool updAuto = true;         // einmal am Tag auf GitHub nach einer neuen Version schauen
   uint8_t txPow = 0;           // WLAN-Sendeleistung: 0 niedrig, 1 mittel, 2 hoch
   uint8_t oled = DEFAULT_OLED;   // 0 = 0,96" SSD1306, 1 = 1,3" SH1106
   bool    flip = false;
@@ -644,6 +647,7 @@ void loadSettings() {
   // Update von einer Version ohne Erkennung: den dort eingestellten Typ unverändert lassen
   cfg.oledAuto    = prefs.getBool("oledAuto", !prefs.isKey("oled"));
   cfg.wifiProven  = prefs.getBool("wifiOk", prefs.isKey("ssid"));
+  cfg.updAuto     = prefs.getBool("updAuto", true);
   cfg.txPow       = min<uint8_t>(prefs.getUChar("txPow", 0), 2);
   cfg.flip        = prefs.getBool("flip", false);
   cfg.bright      = constrain(prefs.getUChar("bright", 80), 1, 100);
@@ -704,6 +708,7 @@ void saveSettings() {
   prefs.putBool("oledAuto", cfg.oledAuto);
   prefs.putBool("wifiOk", cfg.wifiProven);
   prefs.putUChar("txPow", cfg.txPow);
+  prefs.putBool("updAuto", cfg.updAuto);
   prefs.putBool("flip", cfg.flip);
   prefs.putUChar("bright", cfg.bright);
   prefs.putBool("qOn", cfg.quietOn);
@@ -4294,12 +4299,215 @@ void webOn(const char* uri, HTTPMethod m, WebServer::THandlerFunction fn, WebSer
 
 bool updPwOk() { return !cfg.updPw.length() || server.arg("pw") == cfg.updPw; }
 
+// Erste Bytes prüfen: ESP32-C3-App-Image? (nullptr = in Ordnung)
+const char* imageError(const uint8_t* b, size_t n) {
+  if (n <= 40 || b[0] != 0xE9 || b[32] != 0x32 || b[33] != 0x54 || b[34] != 0xCD || b[35] != 0xAB) return "keine App-Firmware (.bin)";
+  if (b[12] != 0x05 || b[13] != 0x00) return "nicht fuer ESP32-C3";
+  return nullptr;
+}
+
+// =====================================================================
+//  Online-Update: neueste Version aus den GitHub-Releases holen
+//  - Prüfen: github.com/<Repo>/releases/latest leitet auf .../tag/vX.Y.Z weiter, daraus kommt die Versionsnummer.
+//  - Laden: TeddyBuddy_update_vX.Y.Z.bin direkt in den zweiten App-Bereich; bei Abbrüchen wird dort fortgesetzt.
+//  - Die HTTPS-Zertifikate werden geprüft (Stammzertifikate des ESP-IDF): Es kommt nur Firmware an, die wirklich von GitHub stammt.
+//  Netzwerk und Flash laufen in einem eigenen Task, Anzeige und Neustart im loop().
+// =====================================================================
+enum OnlState : uint8_t { ON_IDLE, ON_CHECK, ON_NONE, ON_NEW, ON_LOAD, ON_DONE, ON_ERR };
+struct Online {
+  volatile OnlState st = ON_IDLE;
+  volatile bool finished = false;                         // Task fertig: loop() räumt auf
+  volatile bool install = false;
+  char ver[16] = "";                                      // neueste Version, ohne "v"
+  char err[72] = "";
+  uint32_t checkedAt = 0;
+} onl;
+
+int verCmp(const char* a, const char* b) {                // >0: a ist neuer
+  int x[3] = {0, 0, 0}, y[3] = {0, 0, 0};
+  sscanf(a, "%d.%d.%d", &x[0], &x[1], &x[2]); sscanf(b, "%d.%d.%d", &y[0], &y[1], &y[2]);
+  for (int i = 0; i < 3; i++) if (x[i] != y[i]) return x[i] - y[i];
+  return 0;
+}
+bool onlNewer() { return onl.ver[0] && verCmp(onl.ver, FW_VERSION) > 0; }
+
+// Weiterleitungsziel merken: nur die Versionsnummer hinter "/tag/v"
+esp_err_t onlHeader(esp_http_client_event_t* e) {
+  if (e->event_id == HTTP_EVENT_ON_HEADER && e->user_data && !strcasecmp(e->header_key, "Location")) {
+    const char* p = strstr(e->header_value, "/releases/tag/v");
+    int a, b, c;
+    if (p && sscanf(p + 15, "%d.%d.%d", &a, &b, &c) == 3 && a >= 0 && b >= 0 && c >= 0 && a < 1000 && b < 1000 && c < 1000)
+      snprintf((char*)e->user_data, 16, "%d.%d.%d", a, b, c);
+  }
+  return ESP_OK;
+}
+
+esp_http_client_handle_t onlClient(const char* url, char* ver) {
+  esp_http_client_config_t c = {};
+  c.url = url;
+  c.crt_bundle_attach = esp_crt_bundle_attach;
+  c.timeout_ms = 15000;
+  c.user_agent = "TeddyBuddy/" FW_VERSION;
+  c.buffer_size = 4096;                                   // GitHub leitet auf sehr lange Adressen weiter
+  c.buffer_size_tx = 4096;
+  c.event_handler = onlHeader;
+  c.user_data = ver;
+  c.disable_auto_redirect = ver != nullptr;
+  c.max_redirection_count = 5;
+  c.keep_alive_enable = true;
+  return esp_http_client_init(&c);
+}
+
+bool onlCheck() {
+  char ver[16] = "";
+  for (int t = 0; t < 3 && !ver[0]; t++) {
+    if (t) vTaskDelay(pdMS_TO_TICKS(3000));
+    esp_http_client_handle_t h = onlClient("https://github.com/" UPDATE_REPO "/releases/latest", ver);
+    if (!h) continue;
+    esp_http_client_set_method(h, HTTP_METHOD_HEAD);
+    esp_err_t e = esp_http_client_perform(h);
+    int code = esp_http_client_get_status_code(h);
+    esp_http_client_cleanup(h);
+    if (e != ESP_OK) snprintf(onl.err, sizeof(onl.err), "GitHub nicht erreichbar (%s)", esp_err_to_name(e));
+    else if (!ver[0]) snprintf(onl.err, sizeof(onl.err), "keine Version gefunden (HTTP %d)", code);
+  }
+  if (!ver[0]) return false;
+  onl.err[0] = 0;
+  strcpy(onl.ver, ver);
+  onl.checkedAt = millis();
+  return true;
+}
+
+// true = vollständig geschrieben und geprüft
+bool onlInstall() {
+  char url[180];
+  snprintf(url, sizeof(url), "https://github.com/" UPDATE_REPO "/releases/download/v%s/TeddyBuddy_update_v%s.bin", onl.ver, onl.ver);
+  const size_t N = 4096;
+  uint8_t* buf = (uint8_t*)malloc(N);
+  if (!buf) { strcpy(onl.err, "zu wenig Speicher"); return false; }
+  uint32_t total = 0, done = 0;
+  bool fatal = false;
+  for (int t = 0; t < 6 && !fatal && (!total || done < total); t++) {
+    if (t) { Serial.printf("[Update] Verbindung weg bei %lu Bytes, setze fort\n", (unsigned long)done); vTaskDelay(pdMS_TO_TICKS(4000)); }
+    esp_http_client_handle_t h = onlClient(url, nullptr);
+    if (!h) { strcpy(onl.err, "zu wenig Speicher"); continue; }
+    char range[32];
+    if (done) { snprintf(range, sizeof(range), "bytes=%lu-", (unsigned long)done); esp_http_client_set_header(h, "Range", range); }
+    // open/fetch statt perform: Daten stückweise lesen; Weiterleitungen deshalb selbst verfolgen
+    int code = 0; int64_t len = -1; esp_err_t e = ESP_OK;
+    for (int hop = 0; hop < 5; hop++) {
+      e = esp_http_client_open(h, 0);
+      if (e != ESP_OK) break;
+      len = esp_http_client_fetch_headers(h);
+      code = esp_http_client_get_status_code(h);
+      if (code != 301 && code != 302 && code != 303 && code != 307 && code != 308) break;
+      e = esp_http_client_set_redirection(h);
+      esp_http_client_close(h);
+      if (e != ESP_OK) break;
+    }
+    if (e != ESP_OK) snprintf(onl.err, sizeof(onl.err), "Download nicht erreichbar (%s)", esp_err_to_name(e));
+    else if (code != (done ? 206 : 200) || len <= 0) {
+      snprintf(onl.err, sizeof(onl.err), "Download abgelehnt (HTTP %d)", code);
+      if (code == 404) fatal = true;
+    } else {
+      if (!total) {
+        total = (uint32_t)len;
+        if (!Update.begin(total, U_FLASH)) {
+          snprintf(onl.err, sizeof(onl.err), "%s", Update.getError() == UPDATE_ERROR_SIZE ? "Datei zu groß für den Update-Bereich" : Update.errorString());
+          fatal = true;
+        }
+      } else if (done + (uint32_t)len != total) { strcpy(onl.err, "Datei hat sich geändert"); fatal = true; }
+      while (!fatal && done < total) {
+        int n = esp_http_client_read(h, (char*)buf, min<uint32_t>(N, total - done));
+        if (n <= 0) { strcpy(onl.err, "Verbindung abgebrochen"); break; }
+        if (!done) { const char* ie = imageError(buf, n); if (ie) { strcpy(onl.err, ie); fatal = true; break; } }
+        if (Update.write(buf, n) != (size_t)n) { snprintf(onl.err, sizeof(onl.err), "%s", Update.errorString()); fatal = true; break; }
+        done += n;
+        updPct = min<uint32_t>(99, done * 100ULL / total);
+        vTaskDelay(1);                                    // Anzeige und Webserver zum Zug kommen lassen
+      }
+    }
+    esp_http_client_close(h);
+    esp_http_client_cleanup(h);
+  }
+  free(buf);
+  if (fatal || !total || done < total) { Update.abort(); return false; }
+  if (!Update.end()) { snprintf(onl.err, sizeof(onl.err), "%s", Update.errorString()); return false; }
+  onl.err[0] = 0;
+  return true;
+}
+
+void onlTask(void*) {
+  if (onl.install) onl.st = onlInstall() ? ON_DONE : ON_ERR;
+  else onl.st = !onlCheck() ? ON_ERR : onlNewer() ? ON_NEW : ON_NONE;
+  onl.finished = true;
+  vTaskDelete(nullptr);
+}
+
+bool onlBusy() { return onl.st == ON_CHECK || onl.st == ON_LOAD || onl.st == ON_DONE || onl.finished; }
+
+bool onlStart(bool install) {
+  if (onlBusy()) return false;
+  onl.install = install; onl.err[0] = 0;
+  OnlState before = onl.st;
+  onl.st = install ? ON_LOAD : ON_CHECK;
+  if (install) { updErr = ""; updOk = false; updPct = 0; mode = M_UPDATE; quietScreen = false; plog("[Update] lade v%s von GitHub", onl.ver); }
+  if (xTaskCreate(onlTask, "online", 10240, nullptr, 1, nullptr) == pdPASS) return true;
+  onl.st = before; strcpy(onl.err, "zu wenig Speicher");
+  if (install) setEmotion(E_NEUTRAL, 0, false);
+  return false;
+}
+
+// im loop(): Ergebnis übernehmen, einmal am Tag nachsehen
+void onlLoop() {
+  if (onl.st == ON_LOAD) { mode = M_UPDATE; updOk = false; }   // nichts anderes auf dem Display, solange geladen wird
+  if (onl.finished) {
+    onl.finished = false;
+    if (onl.install) {
+      if (onl.st == ON_DONE) { mode = M_UPDATE; updOk = true; updPct = 100; plog("[Update] v%s installiert", onl.ver); restartAt = millis() + 2500; }
+      else { showMsg("Update fehlgeschlagen", onl.err, "", 5000); perr("[Update] %s", onl.err); }
+    } else if (onl.st == ON_NEW) plog("[Update] neue Version v%s verfügbar", onl.ver);
+    else if (onl.st == ON_ERR) plog("[Update] Prüfung: %s", onl.err);
+  }
+  static uint32_t next = 120000;                          // 2 min nach dem Start, dann täglich; nach Fehlern in 1 h
+  if (cfg.updAuto && !onlBusy() && (int32_t)(millis() - next) > 0 && wifiOk() && timeValid() && otaPossible() && mode != M_UPDATE) {
+    if (onlStart(false)) next = millis() + 86400000UL;
+  }
+  static OnlState last = ON_IDLE;
+  if (onl.st != last) { last = onl.st; if (last == ON_ERR && !onl.install) next = millis() + 3600000UL; }
+}
+
+String onlJson() {
+  static const char* const N[] = {"idle", "check", "none", "new", "load", "done", "error"};
+  String j = "{\"ok\":true,\"state\":\"" + String(N[onl.st]) + "\",\"fw\":\"" FW_VERSION "\",\"ver\":\"" + String(onl.ver) + "\"";
+  j += ",\"newer\":" + String(onlNewer() ? "true" : "false") + ",\"pct\":" + String(updPct);
+  j += ",\"err\":\"" + jsonEsc(String(onl.err)) + "\"}";
+  return j;
+}
+void onlReject(const char* e, int code) { sendJson("{\"ok\":false,\"err\":\"" + jsonEsc(String(e)) + "\"}", code); }
+
+void handleOnlCheck() {
+  if (!wifiOk()) return onlReject("kein WLAN", 503);
+  if (!onlBusy() && !onlStart(false)) return onlReject(onl.err, 500);
+  sendJson(onlJson());
+}
+void handleOnlInstall() {
+  if (!updPwOk()) { pwarn("[Update] falsches Update-Passwort"); return onlReject("Falsches Passwort", 403); }
+  if (!otaPossible()) return onlReject("Kein Update-Bereich", 400);
+  if (!wifiOk()) return onlReject("kein WLAN", 503);
+  if (!onlNewer()) return onlReject("keine neuere Version bekannt, bitte erst suchen", 409);
+  if (onlBusy() || mode == M_UPDATE) return onlReject("läuft schon", 409);
+  if (!onlStart(true)) return onlReject(onl.err, 500);
+  sendJson(onlJson());
+}
+
 void handleUpdateUpload() {
   HTTPUpload& up = server.upload();
   if (up.status == UPLOAD_FILE_START) {
     updErr = ""; updOk = false; updPct = 0; updDone = 0;
     updSize = server.hasArg("size") ? server.arg("size").toInt() : 0;
     if (!originOk()) { updErr = "fremde Webseite"; return; }
+    if (onl.st == ON_LOAD || onl.st == ON_DONE) { updErr = "Online-Update läuft gerade"; return; }
     if (!webAuthed()) { updErr = "Nicht angemeldet"; return; }
     mode = M_UPDATE; quietScreen = false;
     if (!updPwOk()) { updErr = "Falsches Passwort"; return; }
@@ -4314,17 +4522,14 @@ void handleUpdateUpload() {
   } else if (up.status == UPLOAD_FILE_WRITE) {
     if (updErr.length()) return;
     if (updDone == 0) {                                   // Erste Bytes prüfen: ESP32-C3-App-Image?
-      const uint8_t* b = up.buf;
-      bool magic = up.currentSize > 40 && b[0] == 0xE9;
-      bool chip  = magic && b[12] == 0x05 && b[13] == 0x00;            // Chip-ID 5 = ESP32-C3
-      bool app   = magic && b[32] == 0x32 && b[33] == 0x54 && b[34] == 0xCD && b[35] == 0xAB;  // App-Beschreibung
-      if (!magic || !app) { updErr = "keine App-Firmware (.bin)"; Update.abort(); updateScreenNow(); return; }
-      if (!chip) { updErr = "nicht fuer ESP32-C3"; Update.abort(); updateScreenNow(); return; }
+      const char* e = imageError(up.buf, up.currentSize);
+      if (e) { updErr = e; Update.abort(); updateScreenNow(); return; }
     }
     if (Update.write(up.buf, up.currentSize) != up.currentSize) { updErr = Update.errorString(); updateScreenNow(); return; }
     updDone += up.currentSize;
     uint8_t pct = updSize ? min<uint32_t>(99, updDone * 100ULL / updSize) : 50;
     if (pct != updPct) { updPct = pct; updateScreenNow(); }
+  } else if (onl.st == ON_LOAD || onl.st == ON_DONE) {    // Upload während eines Online-Updates: nichts anfassen
   } else if (up.status == UPLOAD_FILE_END) {
     if (!updErr.length()) {
       if (Update.end(true)) { updOk = true; updPct = 100; plog("[Update] OK, %lu Bytes\n", (unsigned long)updDone); }
@@ -4339,6 +4544,7 @@ void handleUpdateUpload() {
 }
 
 void handleUpdateDone() {
+  if (onl.st == ON_LOAD || onl.st == ON_DONE) { sendJson("{\"ok\":false,\"err\":\"Online-Update läuft gerade\"}", 409); return; }
   if (updOk) {
     sendJson("{\"ok\":true}");
     restartAt = millis() + 1500;
@@ -4626,6 +4832,7 @@ void handleStatus() {
   j += ",\"wifi_reconnects\":" + String(wifiReconnects);
   j += ",\"wifi_reason\":" + String((int)wifiLastReason);
   j += ",\"part\":\"" + String(runningPartition()) + "\"";
+  j += ",\"new_fw\":\"" + String(onlNewer() ? onl.ver : "") + "\"";
   j += ",\"upd_pw\":" + String(cfg.updPw.length() ? "true" : "false");
   j += ",\"web_pw\":" + String(cfg.webPw.length() ? "true" : "false");
   j += ",\"oled_heals\":" + String((unsigned long)oledHeals);
@@ -4659,6 +4866,7 @@ void handleGetSettings() {
   j += ",\"tz\":\"" + jsonEsc(cfg.tz) + "\"";
   j += ",\"oled\":" + String(cfg.oledAuto ? 2 : cfg.oled);
   j += ",\"tx_pow\":" + String(cfg.txPow);
+  j += ",\"upd_auto\":" + String(B(cfg.updAuto));
   j += ",\"flip\":" + String(B(cfg.flip));
   j += ",\"bright\":" + String(cfg.bright);
   j += ",\"quiet_on\":" + String(B(cfg.quietOn));
@@ -4742,6 +4950,7 @@ void handleSaveSettings() {
   if (server.hasArg("oled")) {
     if (setOledChoice(server.arg("oled").toInt())) restart = true;
   }
+  argBool("upd_auto", cfg.updAuto);
   if (server.hasArg("tx_pow")) { cfg.txPow = constrain(server.arg("tx_pow").toInt(), 0, 2); wifiSetPower(false); }
   if (argBool("flip", cfg.flip)) d->setFlipMode(cfg.flip ? 1 : 0);
   if (server.hasArg("bright")) cfg.bright = constrain(server.arg("bright").toInt(), 1, 100);
@@ -5164,6 +5373,9 @@ void setupServer() {
     plog("[Zugang] Dashboard-Passwort %s\n", pw.length() ? "gesetzt" : "entfernt");
     sendOk();
   });
+  webOn("/api/update/check", HTTP_POST, handleOnlCheck);
+  webOn("/api/update/online", HTTP_POST, handleOnlInstall);
+  webOn("/api/update/online", HTTP_GET, []() { sendJson(onlJson()); });
   webOn("/api/update", HTTP_POST, handleUpdateDone, handleUpdateUpload);
   webOn("/api/restart", HTTP_POST, []() { plog("[System] Neustart per Dashboard"); sendOk(); restartAt = millis() + 500; });
   webOn("/api/log", handleLog);
@@ -5464,6 +5676,7 @@ void loop() {
   uint32_t now = millis();
 
   wifiWatchdog();
+  onlLoop();
   static bool wasOk = wifiOk();
   bool ok = wifiOk();
   if (ok && !wasOk) wifiOnReconnected();

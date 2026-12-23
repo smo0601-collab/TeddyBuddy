@@ -87,7 +87,7 @@ Diese Kurzformen gehen auch: `happy`/`smile` → cute · `kiss` → kissou · `h
 | `/api/webpw` | POST | `pw` = neues Dashboard-Passwort (4–32 Zeichen), leer = Passwort entfernen |
 
 **`/api/status` liefert:** `name`, `fw`, `host`, `ip`, `ssid`, `rssi`, `mode`, `emotion`, `portal`, `quiet`,
-`quiet_mode`, `cycle`, `bright`, `oled` (erkannter Typ), `oled_auto`, `oled_ok` (Display gefunden), `wifi_fail`, `uptime`, `heap`, `ota`, `part`, `upd_pw`, `wifi_reconnects`, `wifi_reason`,
+`quiet_mode`, `cycle`, `bright`, `oled` (erkannter Typ), `oled_auto`, `oled_ok` (Display gefunden), `wifi_fail`, `uptime`, `heap`, `ota`, `part`, `upd_pw`, `wifi_reconnects`, `wifi_reason`, `new_fw` (neuere Version oder leer),
 `web_pw`, `oled_heals`, `warn`, `errors`, `err_saved`, `city`, `ringing` (`alarm`, `event` oder leer), `ring_test`, `next_alarm` (z. B. `morgen 07:30`), `time`, `wx` (`temp`, `code`, `hum`, `wind`, `text`)
 
 **Felder für `/api/settings`:**
@@ -97,6 +97,7 @@ Diese Kurzformen gehen auch: `happy`/`smile` → cute · `kiss` → kissou · `h
 | `host` | Gerätename (`host.local`) |
 | `oled` | `0` = 0,96" SSD1306, `1` = 1,3" SH1106, `2` = automatisch erkennen (Neustart) |
 | `flip` | Display um 180° drehen |
+| `upd_auto` | täglich nach Updates suchen (`0`/`1`) |
 | `tx_pow` | WLAN-Sendeleistung: `0` niedrig (8,5 dBm), `1` mittel (13 dBm), `2` hoch (19,5 dBm) |
 | `bright` | Helligkeit normal (1–100) |
 | `quiet_on`, `quiet_from`, `quiet_to` | Ruhemodus-Zeitplan (`HH:MM`) |
@@ -121,6 +122,8 @@ Diese Kurzformen gehen auch: `happy`/`smile` → cute · `kiss` → kissou · `h
 
 | Endpunkt | Wirkung |
 |---|---|
+| `/api/update/check` (POST) | auf GitHub nach einer neuen Version suchen |
+| `/api/update/online` | GET: Stand (`state`: `idle`, `check`, `none`, `new`, `load`, `done`, `error`; `ver`, `newer`, `pct`, `err`), POST (`pw`): neue Version laden und installieren |
 | `/api/update` (POST, multipart, `?size=…&pw=…`) | Firmware-Update hochladen (`.bin`) |
 | `/api/log` | Protokoll: die letzten 64 Ereignisse (neueste zuerst) als JSON mit Stufe `l` (0 Info, 1 Warnung, 2 Fehler); `?txt=1` als Textdatei, `?clear=1` leeren |
 | `/api/log?err=1` | Fehlerprotokoll (übersteht Stromausfall): Zähler `crash`, `wdt`, `brown`, `wifi` und Einträge mit Anzahl `n`; `&txt=1` als Datei, `&clear=1` leeren |

@@ -2,6 +2,13 @@
 
 Alle Versionen von TeddyBuddy. Die neueste steht oben.
 
+## v1.2.0
+
+- **Online-Update:** TeddyBuddy sucht selbst auf GitHub nach neuen Versionen (täglich, abschaltbar) und installiert sie im Dashboard unter
+  **System → Firmware-Update per WLAN** auf Knopfdruck. Die Verbindung zu GitHub wird anhand der Zertifikate geprüft, und abgebrochene Downloads werden fortgesetzt.
+- Auf der Startseite erscheint ein Hinweis, wenn es eine neue Version gibt.
+- API: `/api/update/check`, `/api/update/online`; Status-Feld `new_fw`, Einstellung `upd_auto`.
+
 ## v1.1.2
 
 - **Absturz behoben** (`assert failed: udp_new_ip_type`): Er konnte nach dem Verbinden oder nach einem WLAN-Abbruch auftreten, wenn der Wetter-, Sprit- oder
