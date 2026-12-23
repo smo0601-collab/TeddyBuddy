@@ -1,8 +1,10 @@
 # TeddyBuddy – HTTP-API und Seriell-Befehle
 
-Alle Aktionen funktionieren per **GET oder POST**. Antwort ist JSON, meist `{"ok":true}`.
-Basis-Adresse: `http://teddybuddy.local` (oder die IP-Adresse). CORS ist freigegeben, die Aufrufe gehen also auch aus
-eigenen Webseiten.
+Fast alle Aktionen funktionieren per **GET oder POST**. Nur `/api/restart`, `/api/portal` und `/api/reset` brauchen POST
+(`curl -X POST …`). Antwort ist JSON, meist `{"ok":true}`.
+Basis-Adresse: `http://teddybuddy.local` (oder die IP-Adresse). Skripte, curl, Home Assistant
+usw. funktionieren direkt. Aufrufe aus **fremden Webseiten im Browser** sind gesperrt (Antwort `403`); wer das braucht, setzt
+`WEB_CORS 1` in `config.h`.
 
 **Anmeldung:** Ist ein Dashboard-Passwort gesetzt, braucht jeder Aufruf HTTP-Basic-Auth mit Benutzer `admin`,
 z. B. `curl -u admin:PASSWORT "http://teddybuddy.local/api/status"`. Ohne Anmeldung antwortet das Gerät mit `401`.
@@ -76,6 +78,7 @@ Diese Kurzformen gehen auch: `happy`/`smile` → cute · `kiss` → kissou · `h
 | Endpunkt | Methode | Wirkung |
 |---|---|---|
 | `/api/status` | GET | aktueller Zustand (siehe unten) |
+| `/api/screen` | GET | aktuelles Displaybild: 1024 Byte, 8 Zeilen zu je 128 Spalten, Bit 0 = oben |
 | `/api/settings` | GET | alle Einstellungen als JSON |
 | `/api/settings` | POST (Formular) | Einstellungen ändern. Nur die mitgeschickten Felder werden geändert. |
 | `/api/sensor` | GET | Live-Werte: Neigungskontakt, Wechsel/s, Touch, gefilterte Touch-Störimpulse (`glitches`) |
@@ -84,7 +87,7 @@ Diese Kurzformen gehen auch: `happy`/`smile` → cute · `kiss` → kissou · `h
 | `/api/webpw` | POST | `pw` = neues Dashboard-Passwort (4–32 Zeichen), leer = Passwort entfernen |
 
 **`/api/status` liefert:** `name`, `fw`, `host`, `ip`, `ssid`, `rssi`, `mode`, `emotion`, `portal`, `quiet`,
-`quiet_mode`, `cycle`, `bright`, `oled`, `uptime`, `heap`, `ota`, `part`, `upd_pw`, `wifi_reconnects`, `wifi_reason`,
+`quiet_mode`, `cycle`, `bright`, `oled` (erkannter Typ), `oled_auto`, `oled_ok` (Display gefunden), `wifi_fail`, `uptime`, `heap`, `ota`, `part`, `upd_pw`, `wifi_reconnects`, `wifi_reason`,
 `web_pw`, `oled_heals`, `warn`, `errors`, `err_saved`, `city`, `ringing` (`alarm`, `event` oder leer), `ring_test`, `next_alarm` (z. B. `morgen 07:30`), `time`, `wx` (`temp`, `code`, `hum`, `wind`, `text`)
 
 **Felder für `/api/settings`:**
@@ -92,7 +95,7 @@ Diese Kurzformen gehen auch: `happy`/`smile` → cute · `kiss` → kissou · `h
 | Feld | Bedeutung |
 |---|---|
 | `host` | Gerätename (`host.local`) |
-| `oled` | `0` = 0,96" SSD1306, `1` = 1,3" SH1106 (Neustart) |
+| `oled` | `0` = 0,96" SSD1306, `1` = 1,3" SH1106, `2` = automatisch erkennen (Neustart) |
 | `flip` | Display um 180° drehen |
 | `bright` | Helligkeit normal (1–100) |
 | `quiet_on`, `quiet_from`, `quiet_to` | Ruhemodus-Zeitplan (`HH:MM`) |
@@ -120,9 +123,9 @@ Diese Kurzformen gehen auch: `happy`/`smile` → cute · `kiss` → kissou · `h
 | `/api/update` (POST, multipart, `?size=…&pw=…`) | Firmware-Update hochladen (`.bin`) |
 | `/api/log` | Protokoll: die letzten 64 Ereignisse (neueste zuerst) als JSON mit Stufe `l` (0 Info, 1 Warnung, 2 Fehler); `?txt=1` als Textdatei, `?clear=1` leeren |
 | `/api/log?err=1` | Fehlerprotokoll (übersteht Stromausfall): Zähler `crash`, `wdt`, `brown`, `wifi` und Einträge mit Anzahl `n`; `&txt=1` als Datei, `&clear=1` leeren |
-| `/api/restart` | Neustart |
-| `/api/portal` | WLAN-Setup-Portal öffnen |
-| `/api/reset` | **Werkseinstellungen** (löscht WLAN und alle Einstellungen) |
+| `/api/restart` (POST) | Neustart |
+| `/api/portal` (POST) | WLAN-Setup-Portal öffnen |
+| `/api/reset` (POST) | **Werkseinstellungen** (löscht WLAN und alle Einstellungen) |
 
 ## USB-Seriell (115200 Baud, Zeilenende `\n`)
 
@@ -135,7 +138,8 @@ alarm                   (Liste)         alarm stop      alarm snooze    alarm te
 sound <0-10>            Melodie probehören
 passwort <neu>          Dashboard-Passwort setzen    passwort aus    Passwort entfernen
 spruch                  heutigen Spruch ausgeben     spruch zeigen   als Lauftext zeigen
-oled                    Display-Typ anzeigen         oled 0.96       oled 1.3   (speichert und startet neu)
+oled                    Display-Typ anzeigen         oled 0.96 | oled 1.3 | oled auto   (startet neu)
+wlan <Name>;<Passwort>  WLAN setzen und neu starten
 ```
 
 ## Beispiele

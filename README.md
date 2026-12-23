@@ -10,7 +10,7 @@ Er zeigt ein animiertes **Bärengesicht** mit Augen, Nase, Mund und Bäckchen, r
 Web-Oberfläche im Heimnetz steuern. Auch Firmware-Updates gehen per WLAN.
 
 - **Board:** ESP32-C3 SuperMini
-- **Display:** 1,3" OLED SH1106 (Standard im Bären) **oder** 0,96" OLED SSD1306 (128×64, I²C), umschaltbar ohne neu zu kompilieren
+- **Display:** 1,3" OLED SH1106 (Standard im Bären) **oder** 0,96" OLED SSD1306 (128×64, I²C), wird automatisch erkannt
 - **Sprache der Oberfläche:** Deutsch
 
 TeddyBuddy ist ein **eigenständiges Projekt**, entstanden aus [PCBuddy](https://github.com/smo0601-collab/BUDDY) v1.14.1.
@@ -70,6 +70,9 @@ Pixel für Pixel wie auf dem OLED.
 | **Ruhemodus** | nach Zeitplan oder per 3× Tippen: gedimmt, ohne Ton, mit Schlafgesicht, Uhr oder Display aus |
 | **Web-Dashboard** | alles einstellbar im Browser, fürs Handy optimiert |
 | **Update per WLAN** | `.bin`-Datei im Dashboard hochladen oder per Arduino IDE über das Netzwerk |
+| **Live-Bild** | das Dashboard zeigt, was gerade auf dem Display zu sehen ist |
+| **Bauchplatten** | Platte im Dashboard antippen, und TeddyBuddy zeigt im Leerlauf dazu passende Launen |
+| **Sicherung** | Einstellungen, Sprüche, Wecker und Termine als Datei sichern und wiederherstellen |
 | **API** | jede Aktion per HTTP oder USB-Seriell, z. B. für Skripte, Stream Deck oder Home Assistant |
 
 <img src="docs/img/pacman-clock.gif" alt="Pac-Man-Uhr" width="300"> <img src="docs/img/uhr-katze.gif" alt="Katzen-Uhr" width="300">
@@ -145,6 +148,7 @@ Die Firmware wird bei jeder neuen Version automatisch von GitHub Actions gebaut 
    | USB CDC On Boot | **Enabled** |
    | Partition Scheme | **Minimal SPIFFS (1.9MB APP with OTA/128KB SPIFFS)** |
    | Flash Size | 4MB |
+   | Flash Mode | **DIO** |
 
 5. Per USB hochladen. Klappt das nicht: **BOOT** gedrückt halten, kurz **RESET**, BOOT loslassen.
 
@@ -152,20 +156,16 @@ Die Firmware wird bei jeder neuen Version automatisch von GitHub Actions gebaut 
 > Nimm als Board **„ESP32C3 Dev Module“**, nicht „Nologo ESP32C3 Super Mini“. Nur damit gibt es das Partitionsschema
 > mit Update-Bereich, ohne das Updates per WLAN nicht funktionieren.
 
-### Display-Größe nachträglich ändern
+### Display-Größe
 
-Die Firmware kann beide Displays, ohne neu zu kompilieren. Umschalten geht auf vier Wegen:
+TeddyBuddy **erkennt selbst**, ob ein 1,3"-Display (SH1106) oder ein 0,96"-Display (SSD1306) angeschlossen ist.
+Manche Nachbauten melden sich falsch. Dann lässt sich der Typ fest einstellen:
 
 | Weg | So geht's |
 |---|---|
-| **Dashboard** | *Anzeige → Display-Typ* wählen → Speichern. TeddyBuddy startet neu. |
-| **Setup-Portal** | 5 s auf den Touch halten oder WLAN `TeddyBuddy-Setup` → Feld *Display-Typ* |
-| **USB, ohne WLAN** | [ESP Web Tool](https://espressif.github.io/esptool-js/) → Bereich *Console*, Baudrate 115200, *Start* → `oled 0.96` oder `oled 1.3` eingeben, Enter. Speichert und startet neu. `oled` allein zeigt den aktuellen Typ. Auch mit dem Seriellen Monitor der Arduino IDE. |
-| **Passende Firmware** | Im Release gibt es zusätzlich `TeddyBuddy_full_vX.Y.Z_0.96zoll.bin`, die mit 0,96" startet. |
-
-> [!TIP]
-> **Display bleibt schwarz?** Ein 0,96"-Display (SSD1306) bleibt mit der Einstellung 1,3" meist ganz dunkel, ein
-> 1,3"-Display mit der Einstellung 0,96" zeigt ein verschobenes Bild mit Streifen am Rand. Dann einfach umschalten.
+| **Dashboard** | *Anzeige → Display-Typ* → Speichern |
+| **Setup-Portal** | Feld *Display-Typ* |
+| **USB, ohne WLAN** | im ESP Web Tool unter *Console* (115200 Baud): `oled 0.96`, `oled 1.3` oder `oled auto`. `oled` allein zeigt den Zustand. |
 
 ---
 
@@ -387,6 +387,9 @@ Invoke-RestMethod "http://teddybuddy.local/api/notify?text=Kaffee%20ist%20fertig
 
 | Problem | Lösung |
 |---|---|
+| Nach dem Flashen kein Bild und kein Setup-WLAN | 1. USB abziehen und neu einstecken (nach BOOT + RESET wartet der ESP sonst auf ein weiteres Flashen). 2. Mindestens **v1.1.0** flashen: ältere Versionen nutzten einen Flash-Modus (QIO), mit dem nicht jedes Board startet. 3. Per USB in der *Console* `status` eingeben. |
+| Kein Bild, aber das Setup-WLAN ist da | Verkabelung prüfen: VCC an 3V3, GND an GND, SDA an GPIO 8, SCL an GPIO 9, nach Aufdruck. Das Dashboard zeigt an, ob das Display gefunden wurde, und unter *Start* das Bild, das zu sehen sein müsste. |
+| Nach dem Einrichten öffnet sich wieder das Setup-WLAN | Passwort vertippt oder reines 5-GHz-Netz (der ESP32-C3 kann nur 2,4 GHz). Noch einmal eintragen oder per USB: `wlan Name;Passwort` |
 | `U8g2lib.h: No such file or directory` | Bibliothek **U8g2** im Bibliotheksverwalter installieren |
 | „Sketch too big“ | Partition Scheme **Minimal SPIFFS (1.9MB APP with OTA…)** wählen |
 | Update: „Partition Could Not be Found“ / „Kein Update-Bereich“ | TeddyBuddy läuft noch mit „Huge APP“. Einmal per USB mit **ESP32C3 Dev Module** + **Minimal SPIFFS** flashen. |
@@ -413,12 +416,15 @@ TeddyBuddy/
 │   ├── TeddyBuddy.ino       Hauptprogramm
 │   ├── config.h             Pins, Zeiten, Standardwerte
 │   ├── web_ui.h             Setup-Portal + Dashboard (HTML/CSS/JS, läuft offline auf dem Gerät)
+│   ├── faces.h              Bilder der 21 Gesichter fürs Dashboard
 │   └── sprueche.h           366 eingebaute Sprüche (erzeugt mit tools/sprueche.py)
 ├── docs/
 │   ├── API.md               alle HTTP- und Seriell-Befehle
 │   ├── SPRUECHE.md          alle eingebauten Sprüche nach Datum
 │   └── img/                 Bilder, Animationen, Schaltplan
 ├── tools/sprueche.py        erzeugt sprueche.h
+├── tools/starttest.sh       startet die Firmware im ESP32-C3-Emulator (läuft bei jedem Push)
+├── flasher/                 Flash-Seite für den Browser (GitHub Pages)
 ├── .github/workflows/       baut die Firmware und erstellt das Release
 ├── CHANGELOG.md             Versionsgeschichte
 └── LICENSE
@@ -432,7 +438,7 @@ Gesten, Sensoren, Wecker & Termine, WLAN, Update, Web-Server, Seriell). Das Bär
 
 ## Änderungen
 
-Siehe [**CHANGELOG.md**](CHANGELOG.md). Aktuelle Version: **v1.0.2**.
+Siehe [**CHANGELOG.md**](CHANGELOG.md). Aktuelle Version: **v1.1.0**.
 
 ## Lizenz
 

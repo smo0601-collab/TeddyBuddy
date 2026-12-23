@@ -2,6 +2,31 @@
 
 Alle Versionen von TeddyBuddy. Die neueste steht oben.
 
+## v1.1.0
+
+**Start & Verbindung**
+- **Startproblem behoben:** Die Firmware wird jetzt im Flash-Modus **DIO** gebaut. Mit dem bisherigen Modus (QIO) brach der Start im
+  ESP32-C3-Emulator ab; das passt zu Boards, die nach dem Flashen ganz dunkel bleiben. Wer v1.0.x per USB geflasht hat und nichts sieht,
+  flasht einmal die `full`-Datei von v1.1.0.
+- **Läuft auch ohne Display:** Ein loses oder falsch gestecktes Display bremst nicht mehr alles aus. WLAN und Dashboard starten trotzdem, und das
+  Display wird erkannt, sobald es wieder da ist.
+- **Display-Typ wird automatisch erkannt** (1,3" SH1106 / 0,96" SSD1306), weiterhin fest einstellbar. Die getrennte 0,96"-Datei entfällt.
+- **Falsches WLAN-Passwort:** Klappen neue Zugangsdaten nicht, bleibt das Setup-WLAN mit Hinweis offen, statt offline zu gehen.
+- USB-Befehle `wlan <Name>;<Passwort>` und `oled auto`; `status` zeigt auch Display und WLAN.
+
+**Dashboard**
+- **Live-Bild:** zeigt, was TeddyBuddy gerade auf dem Display hat.
+- **Echte Bärengesichter** auf den Emotions-Kacheln statt Emojis.
+- **Bauchplatten:** Platte antippen, und TeddyBuddy zeigt im Leerlauf dazu passende Launen.
+- **Sichern & Wiederherstellen** von Einstellungen, Sprüchen, Weckern und Terminen.
+
+**Sicherheit**
+- Fremde Webseiten können TeddyBuddy nicht mehr über den Browser steuern oder auslesen (`WEB_CORS` in `config.h`).
+- `/api/restart`, `/api/portal` und `/api/reset` nur noch per POST.
+
+**Entwicklung**
+- Jeder Push wird im ESP32-C3-Emulator gestartet und geprüft (`tools/starttest.sh`). Flash-Seite für GitHub Pages vorbereitet (`flasher/`).
+
 ## v1.0.2
 
 - **Neue Web-Oberfläche im Bären-Look:** helles Pastell-Design (Creme, Mint, Flieder) mit automatischem Nachtmodus,
