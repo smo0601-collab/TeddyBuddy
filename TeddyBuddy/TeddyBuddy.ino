@@ -641,6 +641,11 @@ void handleLog() {
 // =====================================================================
 //  Einstellungen (NVS / Preferences)
 // =====================================================================
+// Besondere Tage: siehe festtage.h
+void   festDefaults();
+bool   festParse(const String& s);
+String festString();
+
 void loadSettings() {
   prefs.begin("teddybuddy", false);
   cfg.ssid        = prefs.getString("ssid", "");
