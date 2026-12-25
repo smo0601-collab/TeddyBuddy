@@ -67,6 +67,7 @@ struct Settings {
   bool     quietMute = true, quietNoVibe = true;
   uint8_t  quietDisp = 1;            // 0 Gesicht gedimmt, 1 schlafendes Gesicht, 2 Pac-Man-Uhr, 3 Display aus
   float   lat = DEFAULT_LAT, lon = DEFAULT_LON;
+  uint8_t festMode = 2;        // Gesichter an besonderen Tagen: 0 aus, 1 ab und zu, 2 immer als Ruhegesicht
   bool slForecast = true;      // Info-Folie "Vorhersage"
   bool slWeather = true, slClock = true, slWifi = true, slIp = true, slFw = true;
   bool lockInfo = false;
@@ -667,6 +668,8 @@ void loadSettings() {
   cfg.lat         = prefs.getFloat("lat", DEFAULT_LAT);
   cfg.lon         = prefs.getFloat("lon", DEFAULT_LON);
   cfg.slWeather   = prefs.getBool("slWx", true);
+  cfg.festMode    = min<uint8_t>(prefs.getUChar("festMode", 2), 2);
+  festDefaults(); festParse(prefs.getString("fest", ""));
   cfg.slForecast  = prefs.getBool("slFc", true);
   cfg.slClock     = prefs.getBool("slClk", true);
   cfg.slWifi      = prefs.getBool("slWifi", true);
@@ -729,6 +732,8 @@ void saveSettings() {
   prefs.putFloat("lon", cfg.lon);
   prefs.putBool("slWx", cfg.slWeather);
   prefs.putBool("slFc", cfg.slForecast);
+  prefs.putUChar("festMode", cfg.festMode);
+  prefs.putString("fest", festString());
   prefs.putBool("slClk", cfg.slClock);
   prefs.putBool("slWifi", cfg.slWifi);
   prefs.putBool("slIp", cfg.slIp);
@@ -1587,7 +1592,13 @@ bool drawSpecial(uint32_t now, float lx, float rx, float cy) {
   }
 }
 
+#include "festtage.h"
+
 void drawFace(uint32_t now) {
+  if (mode == M_FACE && emo == E_NEUTRAL) {
+    int f = festFace(now);
+    if (f >= 0) { drawFest(now, f); return; }
+  }
   const float GAP = FACE_GAP;
   float lx = 64 - GAP / 2 + offX, rx = 64 + GAP / 2 + offX;
   float cy = FACE_EYE_Y + offY + curY;
@@ -4293,6 +4304,14 @@ void emoCycleLoop() {
     if (emo != E_NEUTRAL || emoUntil) return;
     if (since(lastActivity) < per || (cycleLast && since(cycleLast) < per + 4000)) return;
   }
+  static bool festTurn = false;
+  festTurn = !festTurn;
+  if (cfg.cycleMode == 1 && festTurn && cfg.festMode == 2 && festToday() >= 0) {   // Durchlauf: jedes zweite Mal das Festgesicht
+    cycleLast = millis();
+    setEmotion(E_NEUTRAL, per + 400, false);
+    cycleSet = true;
+    return;
+  }
   int e = nextCycleEmotion();
   if (e < 0) return;
   cycleIdx = e;
@@ -5036,6 +5055,8 @@ void handleStatus() {
          ",\"text\":\"" + String(wxText(wxCode)) + "\"}";
   } else j += ",\"wx\":null";
   FcDay f[4]; int fn = fcGet(f, 4);
+  int ft = cfg.festMode ? festToday() : -1;
+  j += ",\"fest\":\"" + String(ft >= 0 ? FEST_DEF[ft].name : "") + "\"";
   j += ",\"forecast\":[";
   for (int i = 0; i < fn; i++) {
     if (i) j += ",";
@@ -5073,6 +5094,7 @@ void handleGetSettings() {
   j += ",\"lat\":" + String(cfg.lat, 4);
   j += ",\"lon\":" + String(cfg.lon, 4);
   j += ",\"sl_weather\":" + String(B(cfg.slWeather));
+  j += ",\"fest_mode\":" + String(cfg.festMode) + ",\"fest\":\"" + festString() + "\"";
   j += ",\"sl_forecast\":" + String(B(cfg.slForecast));
   j += ",\"sl_clock\":" + String(B(cfg.slClock));
   j += ",\"sl_wifi\":" + String(B(cfg.slWifi));
@@ -5134,8 +5156,43 @@ bool setOledChoice(int v) {
   return ch;
 }
 
+// Besondere Tage: Liste mit dem laufenden bzw. nächsten Zeitraum; ?show=N zeigt ein Gesicht 20 s lang
+String dayText(int32_t day) {
+  time_t t = (time_t)day * 86400; struct tm tm; gmtime_r(&t, &tm);
+  char b[12]; snprintf(b, sizeof(b), "%02d.%02d.%04d", tm.tm_mday, tm.tm_mon + 1, tm.tm_year + 1900);
+  return b;
+}
+void handleFest() {
+  if (server.hasArg("show")) {
+    int i = server.arg("show").toInt();
+    if (i < 0 || i >= FE_COUNT) { sendJson("{\"ok\":false,\"err\":\"unbekannt\"}", 400); return; }
+    setEmotion(E_NEUTRAL, 0);
+    festPreview = i; festPreviewUntil = millis() + 20000;
+    sendOk();
+    return;
+  }
+  int32_t today = fcToday(); int year = 0;
+  if (today) { time_t t = time(nullptr); struct tm tm; localtime_r(&t, &tm); year = tm.tm_year + 1900; }
+  String j = "{\"ok\":true,\"mode\":" + String(cfg.festMode) + ",\"today\":" + String(festToday()) + ",\"days\":[";
+  for (int i = 0; i < FE_COUNT; i++) {
+    const FestCfg& c = festCfg[i];
+    if (i) j += ",";
+    j += "{\"name\":\"" + String(FEST_DEF[i].name) + "\",\"en\":" + (c.en ? "true" : "false") + ",\"auto\":" + (FEST_DEF[i].movable ? "true" : "false");
+    j += ",\"from\":" + String(c.m1 * 100 + c.d1) + ",\"to\":" + String(c.m2 * 100 + c.d2);
+    int32_t a = 0, b = 0;
+    if (year) for (int y = year - 1; y <= year + 1; y++) if (festRange(i, y, a, b) && b >= today) {
+      j += ",\"next\":\"" + (a == b ? dayText(a) : dayText(a) + " – " + dayText(b)) + "\"";
+      break;
+    }
+    j += "}";
+  }
+  j += "]}";
+  sendJson(j);
+}
+
 void handleSaveSettings() {
   bool restart = false, mdnsChange = false;
+  if (server.hasArg("fest") && !festParse(server.arg("fest"))) { sendJson("{\"ok\":false,\"err\":\"Besondere Tage: Datum ungültig\"}", 400); return; }
   if (server.hasArg("host")) {
     String h = sanitizeHost(server.arg("host"));
     if (h != cfg.host) { cfg.host = h; mdnsChange = true; }
@@ -5164,6 +5221,7 @@ void handleSaveSettings() {
   }
   argBool("sl_weather", cfg.slWeather);
   argBool("sl_forecast", cfg.slForecast);
+  if (server.hasArg("fest_mode")) cfg.festMode = constrain(server.arg("fest_mode").toInt(), 0, 2);
   argBool("sl_clock", cfg.slClock);
   argBool("sl_wifi", cfg.slWifi);
   argBool("sl_ip", cfg.slIp);
@@ -5472,6 +5530,7 @@ void setupServer() {
   });
   webOn("/api/double", []() { gestureDouble(); sendOk(); });
   webOn("/api/long",   []() { gestureLong(); sendOk(); });
+  webOn("/api/fest", handleFest);
   webOn("/api/forecast", []() { showForecast(); sendOk(); });
   webOn("/api/info",   []() { enterInfo(); sendOk(); });
   // ?style=0…7 zeigt ein Design als Vorschau (bis die Uhr geschlossen wird), &save=1 speichert es
@@ -5869,6 +5928,7 @@ void loop() {
   static uint32_t loops = 0, t0 = millis(); loops++;
   if (millis() - t0 >= 5000) { Serial.printf("[Test] %lu Durchläufe in 5 s, %u Byte frei, Modus %s\n", (unsigned long)loops, (unsigned)ESP.getFreeHeap(), MODE_NAMES[mode]); loops = 0; t0 = millis();
     static uint8_t k = 0; setEmotion((Emotion)(k++ * 3 % E_COUNT), 0); if (k == 3) enterInfo(); if (k == 5) showClock();
+    if (k == 6) { for (int i = 0; i < FE_COUNT; i++) { d->clearBuffer(); drawFest(millis(), i); } Serial.println("[Test] Festgesichter gezeichnet"); }
     if (k == 7) { Serial.println("[Test] Absturz ausloesen"); Serial.flush(); *(volatile int*)4 = 1; } }
 #else
   server.handleClient();

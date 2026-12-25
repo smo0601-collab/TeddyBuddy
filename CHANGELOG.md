@@ -2,6 +2,14 @@
 
 Alle Versionen von TeddyBuddy. Die neueste steht oben.
 
+## v1.4.0
+
+- **Gesichter für besondere Tage:** Weihnachten (Mütze und Schnee), Silvester & Neujahr (Feuerwerk, in der letzten Stunde Countdown, danach die Jahreszahl),
+  Advent (Kerzen je nach Adventssonntag), Valentinstag, Karneval, Ostern, Muttertag, Halloween und zwei Geburtstage.
+- Sie erscheinen nur im jeweiligen Zeitraum anstelle des Ruhegesichts. Unter *Gesicht → Besondere Tage* lassen sich Zeiträume ändern, Tage abschalten und
+  alle Gesichter ansehen. Bewegliche Tage (Advent, Karneval, Ostern, Muttertag) berechnet TeddyBuddy selbst.
+- API: `/api/fest`, Einstellungen `fest` und `fest_mode`, Status-Feld `fest`.
+
 ## v1.3.0
 
 - **Wettervorhersage:** neue Info-Folie mit 4 Tagen (heute und die nächsten drei): Symbol, Höchst-/Tiefstwert und Regenwahrscheinlichkeit.

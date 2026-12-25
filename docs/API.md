@@ -38,6 +38,7 @@ Diese Kurzformen gehen auch: `happy`/`smile` → cute · `kiss` → kissou · `h
 | `/api/fuel` | `refresh=1` (neu abrufen) | Spritpreise: günstigste geöffnete Tankstelle für `e5`/`e10` (`p`, `name`, `dist`), die nächsten Tankstellen, Alter `age` in s, `busy` (Abruf läuft), `shown` (Folie auf dem Display) |
 | `/api/spruch` | `show=1` (jetzt zeigen), `date=TT.MM.` (Spruch für ein Datum) | heutiger Spruch des Tages: `text`, `source` (`eingebaut` / `eigene Liste`), `on` |
 | `/api/info` | – | Info-Folien öffnen |
+| `/api/fest` | `show=0…9` (optional) | Besondere Tage mit nächstem Zeitraum auflisten; mit `show` das Gesicht 20 s zeigen |
 | `/api/forecast` | – | Wettervorhersage zeigen |
 | `/api/clock` | `style=0…7` (optional), `save=1` | Uhr zeigen (bis Doppeltipp). Mit `style` als Vorschau in diesem Design, mit `save=1` dauerhaft. |
 | `/api/clock/demo` | `style=0…7` (optional) | Ziffern-Wechsel sofort vorführen |
@@ -88,7 +89,7 @@ Diese Kurzformen gehen auch: `happy`/`smile` → cute · `kiss` → kissou · `h
 | `/api/webpw` | POST | `pw` = neues Dashboard-Passwort (4–32 Zeichen), leer = Passwort entfernen |
 
 **`/api/status` liefert:** `name`, `fw`, `host`, `ip`, `ssid`, `rssi`, `mode`, `emotion`, `portal`, `quiet`,
-`quiet_mode`, `cycle`, `bright`, `oled` (erkannter Typ), `oled_auto`, `oled_ok` (Display gefunden), `wifi_fail`, `uptime`, `heap`, `ota`, `part`, `upd_pw`, `wifi_reconnects`, `wifi_reason`, `forecast` (4 Tage: `day`, `code`, `text`, `max`, `min`, `rain`), `new_fw` (neuere Version oder leer),
+`quiet_mode`, `cycle`, `bright`, `oled` (erkannter Typ), `oled_auto`, `oled_ok` (Display gefunden), `wifi_fail`, `uptime`, `heap`, `ota`, `part`, `upd_pw`, `wifi_reconnects`, `wifi_reason`, `fest` (Name des heutigen besonderen Tags oder leer), `forecast` (4 Tage: `day`, `code`, `text`, `max`, `min`, `rain`), `new_fw` (neuere Version oder leer),
 `web_pw`, `oled_heals`, `warn`, `errors`, `err_saved`, `city`, `ringing` (`alarm`, `event` oder leer), `ring_test`, `next_alarm` (z. B. `morgen 07:30`), `time`, `wx` (`temp`, `code`, `hum`, `wind`, `text`)
 
 **Felder für `/api/settings`:**
@@ -98,6 +99,8 @@ Diese Kurzformen gehen auch: `happy`/`smile` → cute · `kiss` → kissou · `h
 | `host` | Gerätename (`host.local`) |
 | `oled` | `0` = 0,96" SSD1306, `1` = 1,3" SH1106, `2` = automatisch erkennen (Neustart) |
 | `flip` | Display um 180° drehen |
+| `fest_mode` | Festgesichter: `0` nie, `1` ab und zu, `2` die ganze Zeit |
+| `fest` | 10 Zeiträume `an.MMTT.MMTT`, durch Komma getrennt, Reihenfolge wie in `/api/fest` |
 | `upd_auto` | täglich nach Updates suchen (`0`/`1`) |
 | `tx_pow` | WLAN-Sendeleistung: `0` niedrig (8,5 dBm), `1` mittel (13 dBm), `2` hoch (19,5 dBm) |
 | `bright` | Helligkeit normal (1–100) |

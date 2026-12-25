@@ -60,6 +60,7 @@ Pixel für Pixel wie auf dem OLED.
 | Bereich | Was TeddyBuddy kann |
 |---|---|
 | **Auto-Wechsel** | Emotionen laufen von selbst durch, als Durchlauf oder ab und zu im Leerlauf. Welche dabei sind, ist wählbar. |
+| **Besondere Tage** | eigene Gesichter zu Advent, Weihnachten, Silvester & Neujahr, Valentinstag, Karneval, Ostern, Muttertag, Halloween und zwei Geburtstagen; Zeiträume einstellbar |
 | **Touch** | Tippen, Doppeltipp, 3× Tippen, langes Drücken (TTP223, oben im Kopf des Bären) |
 | **Bewegung** (optional) | mit Neigungssensor: Schütteln macht ihn wütend, langsames Schaukeln gibt ein „Uh“-Gesicht |
 | **7 Uhr-Designs** | Pac-Man, Fallende Blöcke, Schlange, Raumschiff, Katze, Klappzahlen, Tischtennis – oder jede Stunde ein anderes |

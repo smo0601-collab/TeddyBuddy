@@ -194,7 +194,7 @@ const char DASH_HTML[] PROGMEM = R"HTML(<!doctype html><html lang="de"><head><me
 <div class="card st"><h2>Status</h2><div class="kv">
 <b>Modus</b><span id="s_mode">–</span><b>Emotion</b><span id="s_emo">–</span><b>Uhrzeit</b><span id="s_time">–</span>
 <b>Wetter</b><span id="s_wx">–</span><b>Ruhemodus</b><span id="s_quiet">–</span><b>Helligkeit</b><span id="s_br">–</span>
-<b>Nächster Wecker</b><span id="s_al">–</span><b>Auto-Wechsel</b><span id="s_cy">–</span><b>WLAN</b><span id="s_wifi">–</span><b>Laufzeit</b><span id="s_up">–</span><b>Seit Start</b><span id="s_err">–</span></div></div>
+<b>Besonderer Tag</b><span id="s_fest">–</span><b>Nächster Wecker</b><span id="s_al">–</span><b>Auto-Wechsel</b><span id="s_cy">–</span><b>WLAN</b><span id="s_wifi">–</span><b>Laufzeit</b><span id="s_up">–</span><b>Seit Start</b><span id="s_err">–</span></div></div>
 <div class="card"><h2>Helligkeit</h2>
 <label>Jetzt <b id="lbV" style="color:var(--text)"></b></label>
 <input type="range" id="liveBr" min="1" max="100" oninput="dimLive(this.value)" onchange="dimLive(this.value,1)">
@@ -214,6 +214,12 @@ const char DASH_HTML[] PROGMEM = R"HTML(<!doctype html><html lang="de"><head><me
 <section class="panel" data-p="face">
 <div class="card wide"><h2>Emotionen</h2><div class="emo" id="emos"></div>
 <div class="row" style="margin-top:6px"><div><label>Dauer</label><select id="emoMs"><option value="4000">4 Sekunden</option><option value="10000" selected>10 Sekunden</option><option value="60000">1 Minute</option><option value="0">dauerhaft</option></select></div><div></div></div></div>
+<div class="card wide"><h2>Besondere Tage</h2>
+<p class="hint" style="margin-top:0">In diesen Zeiträumen trage ich statt des normalen Ruhegesichts ein Festgesicht. Reaktionen, Wecker und Uhr laufen weiter wie immer.</p>
+<label>Festgesicht zeigen</label><select id="feMode"><option value="2">die ganze Zeit</option><option value="1">ab und zu (20 Sekunden alle 2 Minuten)</option><option value="0">nie</option></select>
+<div id="feList" style="margin-top:12px"></div>
+<div class="flex" style="margin-top:12px"><button class="btn pri" onclick="feSave()">Übernehmen</button><button class="btn" onclick="feReset()">Standard-Zeiträume</button></div>
+<p class="hint">Datum als Tag.Monat, zum Beispiel 24.12. Bei nur einem Tag kann „bis“ leer bleiben. Überschneiden sich zwei Zeiträume, gewinnt der obere.</p></div>
 <div class="card wide"><h2>Welche Bauchplatte trage ich?</h2><div class="plates" id="plates"></div>
 <p class="hint">Passend zur Platte zeige ich im Leerlauf ab und zu eine andere Laune. Feinheiten kannst du unten bei „Automatischer Wechsel“ ändern.</p></div>
 <div class="card wide"><h2>Automatischer Wechsel</h2>
@@ -658,7 +664,7 @@ async function poll(){try{const s=await (await fetch('/api/status',{cache:'no-st
  $('#dot').className='dot on';$('#title').textContent=s.name;$('#ftFw').textContent='Firmware '+s.fw;$('#subline').textContent=s.host+'.local · '+s.ip;
  $('#newFw').style.display=s.new_fw?'':'none';$('#newFwV').textContent=s.new_fw?'v'+s.new_fw:'';if(!updBusy&&s.new_fw)onlNew(s.new_fw);
  $('#noOled').style.display=s.oled_ok===false?'':'none';$('#s_mode').textContent=s.mode;$('#s_emo').textContent=(EMO.find(e=>e[0]===s.emotion)||[0,0,s.emotion])[2];$('#s_time').textContent=s.time||'nicht synchronisiert';
- fcShow(s.forecast||[]);
+ fcShow(s.forecast||[]);$('#s_fest').textContent=s.fest||'heute keiner';
  $('#s_wx').textContent=s.wx?(s.wx.temp.toFixed(1)+' °C · '+s.wx.text+' · '+s.city):'noch keine Daten';
  isQuiet=!!s.quiet;$('#s_quiet').textContent=(s.quiet?'aktiv':'aus')+(s.quiet_mode==='auto'?' (Zeitplan)':' (manuell)');$('#s_br').textContent=s.bright+' %';
  ['on','off','auto'].forEach(k=>{$('#q_'+k).classList.toggle('on',s.quiet_mode===k);$('#q2_'+k).classList.toggle('on',s.quiet_mode===k)});
@@ -686,7 +692,7 @@ async function loadCfg(){try{const s=await (await fetch('/api/settings',{cache:'
  for(const el of F.elements){if(!el.name||!(el.name in s))continue;if(el.type==='checkbox')el.checked=!!s[el.name];else el.value=s[el.name]}
  $('#alMax').value=s.alarm_max;$('#w_pow').value=s.tx_pow||0;$('#o_auto').checked=!!s.upd_auto;$('#evQuiet').checked=!!s.ev_quiet;
  $('#fuelKey').value='';$('#fuelKey').placeholder=s.fuel_key_set?'gespeichert (…'+s.fuel_key_end+') – leer lassen = behalten':'z. B. 00000000-0000-0000-0000-000000000000';$('#fuelDelBtn').style.display=s.fuel_key_set?'':'none';
- ckInfo();spFill(s);cyFill(s);brV.textContent=s.bright+' %';qbV.textContent=s.quiet_bright+' %';skV.textContent=['','wenig','gering','mittel','hoch','sehr hoch'][s.shake_sens];$('#mqSpeed').value=s.mq_speed;spV.textContent=s.mq_speed;
+ feLoad();ckInfo();spFill(s);cyFill(s);brV.textContent=s.bright+' %';qbV.textContent=s.quiet_bright+' %';skV.textContent=['','wenig','gering','mittel','hoch','sehr hoch'][s.shake_sens];$('#mqSpeed').value=s.mq_speed;spV.textContent=s.mq_speed;
  const known=TZ.some(t=>t[0]===s.tz);$('#tzsel').value=known?s.tz:'custom';$('#tz').style.display=known?'none':'';$('#wssid').value=s.ssid||'';
  setDirty(false)}catch(e){toast('Einstellungen konnten nicht geladen werden',1)}}
 F.onsubmit=async e=>{e.preventDefault();const p=new URLSearchParams();
@@ -715,6 +721,23 @@ function doUpdate(){const f=$('#u_file').files[0];if(!f){toast('Bitte .bin-Datei
   else{updBusy=false;$('#u_btn').disabled=false;$('#u_bar').style.width='0';$('#u_msg').textContent='Fehler: '+(j.err||x.status);toast('Update fehlgeschlagen',1)}};
  x.onerror=()=>{updBusy=false;$('#u_btn').disabled=false;$('#u_msg').textContent='Verbindung abgebrochen';toast('Verbindung abgebrochen',1)};
  x.send(fd)}
+// Besondere Tage
+const FE_I=['🎂','🎂','🎆','🎅','💝','🎃','🤡','🐰','💐','🕯️'],FE_STD='1.0000.0000,1.0000.0000,1.1231.0101,1.1224.1226,1.0214.0214,1.1031.1031,1.0000.0000,1.0000.0000,1.0000.0000,1.0000.0000';
+let feDays=[];
+const feOut=n=>n?String(n%100).padStart(2,'0')+'.'+String(Math.floor(n/100)).padStart(2,'0')+'.':'';
+function feIn(t){t=t.trim();if(!t)return 0;const m=t.match(/^(\d{1,2})\.\s*(\d{1,2})\.?$/);if(!m)return -1;const d=+m[1],o=+m[2];return o>=1&&o<=12&&d>=1&&d<=[31,29,31,30,31,30,31,31,30,31,30,31][o-1]?o*100+d:-1}
+function feDraw(){$('#feList').innerHTML=feDays.map((x,i)=>`<div style="display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:10px 0;border-top:1px dashed rgba(128,118,140,.35)">
+<label style="flex:1 1 200px;display:flex;gap:10px;align-items:center;margin:0;cursor:pointer"><input type="checkbox" id="fe_e${i}" ${x.en?'checked':''}><span>${FE_I[i]} <b>${x.name}</b>${x.next?`<small style="display:block" class="hint">${x.next}</small>`:x.auto?'':'<small style="display:block" class="hint">noch kein Datum</small>'}</span></label>
+${x.auto?'<span class="hint" style="flex:0 0 190px">Datum wird berechnet</span>':`<span style="flex:0 0 190px;display:flex;gap:6px;align-items:center"><input type="text" id="fe_a${i}" value="${feOut(x.from)}" placeholder="TT.MM." maxlength="6" aria-label="${x.name} von" style="width:82px"><span>–</span><input type="text" id="fe_b${i}" value="${feOut(x.to)}" placeholder="TT.MM." maxlength="6" aria-label="${x.name} bis" style="width:82px"></span>`}
+<button class="btn" type="button" onclick="feShow(${i})">▶ Ansehen</button></div>`).join('')}
+async function feLoad(){try{const j=await (await fetch('/api/fest',{cache:'no-store'})).json();feDays=j.days;$('#feMode').value=j.mode;feDraw()}catch(e){}}
+async function fePost(p,msg){try{const j=await (await fetch('/api/settings',{method:'POST',body:new URLSearchParams(p)})).json();if(!j.ok){toast(j.err||'Fehler',1);return}toast(msg);feLoad();poll()}catch(e){toast('Keine Verbindung',1)}}
+function feSave(){const out=[];for(let i=0;i<feDays.length;i++){const x=feDays[i];let a=0,b=0;
+  if(!x.auto){a=feIn($('#fe_a'+i).value);b=feIn($('#fe_b'+i).value);if(a<0||b<0||(!a&&b)){toast(x.name+': Datum bitte als TT.MM.',1);$(a<0||!a?'#fe_a'+i:'#fe_b'+i).focus();return}}
+  out.push(($('#fe_e'+i).checked?1:0)+'.'+String(a).padStart(4,'0')+'.'+String(b).padStart(4,'0'))}
+ fePost({fest:out.join(','),fest_mode:$('#feMode').value},'Gespeichert')}
+function feReset(){if(!confirm('Alle Zeiträume auf Standard setzen? Eingetragene Geburtstage werden gelöscht.'))return;fePost({fest:FE_STD},'Zurückgesetzt')}
+async function feShow(i){try{const r=await fetch('/api/fest?show='+i,{method:'POST'});toast(r.ok?feDays[i].name+' läuft 20 s auf dem Display':'Fehler',!r.ok);setTimeout(poll,300)}catch(e){toast('Keine Verbindung',1)}}
 // Vorhersage
 const fcIcon=c=>c<0?'–':c===0?'☀️':c<=2?'🌤️':c===3?'☁️':c<=48?'🌫️':c<=57?'🌦️':c<=67?'🌧️':c<=77?'🌨️':c<=82?'🌦️':c<=86?'🌨️':'⛈️';
 let fcOld='';
