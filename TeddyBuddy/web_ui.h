@@ -148,7 +148,7 @@ a.btn{color:inherit;text-decoration:none}.logbox{max-height:340px;overflow:auto;
 .logbox .lt{color:var(--mut);flex:none;min-width:112px}.logbox .lm{overflow:hidden;text-overflow:ellipsis}.logbox .lm b{color:var(--acc);font-weight:600}
 .logbox .lr.st{border-top:1px dashed var(--line);margin-top:4px;padding-top:6px}.logbox .lr.st:not(.lx) .lm b{color:#9aa7b8}
 .logbox .lv{flex:none;width:14px;text-align:center}.logbox .l1 .lv{color:#e6b35a}.logbox .l2 .lv{color:#ef6461}.logbox .l1 .lm b{color:#e6b35a}.logbox .l2 .lm b{color:#ef6461}.logbox .l2{background:rgba(239,100,97,.07)}
-.logbox .ln{flex:none;color:var(--mut);font-size:11.5px}
+.logbox .lrE .lm{white-space:normal;overflow:visible}.logbox .lrE{padding:7px 12px;border-top:1px dashed var(--line)}.logbox .lm small{display:block;color:var(--mut);font-size:11.5px}.logbox .lm small.hp{font-family:inherit;color:inherit;opacity:.85}@media(max-width:560px){.logbox .lrE{flex-wrap:wrap;gap:2px 10px}.logbox .lrE .lm{flex:1 1 100%}}.logbox .ln{flex:none;color:var(--mut);font-size:11.5px}
 .errstats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}.errstats div{border:2px solid var(--line);border-radius:14px;padding:8px 10px;background:var(--bg)}
 .errstats b{display:block;font-size:20px;font-variant-numeric:tabular-nums}.errstats span{font-size:11.5px;color:var(--mut);hyphens:auto}
 @media(max-width:520px){.errstats{grid-template-columns:repeat(2,1fr)}}
@@ -256,6 +256,7 @@ const char DASH_HTML[] PROGMEM = R"HTML(<!doctype html><html lang="de"><head><me
 <div class="row"><div><label>Wie oft</label><select id="spEvery" onchange="spSave()"><option value="0">nur einmal am Tag</option><option value="15">alle 15 Minuten</option><option value="30">alle 30 Minuten</option><option value="60">jede Stunde</option><option value="120">alle 2 Stunden</option></select></div>
 <div><label>Auswahl</label><select id="spMode" onchange="spSave()"><option value="0">passend zum Datum</option><option value="1">zufällig – jeden Tag ein anderer</option><option value="2">zufällig – bei jeder Anzeige neu</option></select></div></div>
 <div class="sptoday"><small id="spSrc">Heute</small><b id="spText">–</b></div>
+<p class="hint" id="spNext" style="margin:8px 0"></p>
 <button class="btn" type="button" onclick="spShowNow()">▶ Jetzt zeigen</button>
 <details id="spOwn"><summary>Eigene Sprüche (optional)</summary>
 <textarea id="spList" rows="7" maxlength="3000" placeholder="Ein Spruch pro Zeile, z. B.&#10;Heute wird ein guter Tag!&#10;24.12. Frohe Weihnachten, Familie!&#10;14.03. Alles Gute zum Geburtstag, Oma!"></textarea>
@@ -571,7 +572,7 @@ function ckDemo(){fetch('/api/clock/demo?style='+$('#ckSel').value,{method:'POST
 let spListSaved='';
 function spFill(s){$('#spOn').checked=!!s.sp_on;$('#spFrom').value=s.sp_from||'07:00';$('#spTo').value=s.sp_to||'20:00';$('#spEvery').value=s.sp_every??60;$('#spMode').value=s.sp_mode??0;
  if(document.activeElement!==$('#spList')){$('#spList').value=s.sp_list||'';spListSaved=s.sp_list||''}if(s.sp_list)$('#spOwn').open=true;spToday()}
-async function spToday(){try{const j=await (await fetch('/api/spruch',{cache:'no-store'})).json();$('#spText').textContent=j.text||'(Uhrzeit noch nicht bekannt)';
+async function spToday(){try{const j=await (await fetch('/api/spruch',{cache:'no-store'})).json();$('#spText').textContent=j.text||'(Uhrzeit noch nicht bekannt)';$('#spNext').textContent=j.status||'';
  $('#spSrc').textContent=($('#spMode').value==='2'?'Zuletzt gezeigt':'Heute')+(j.source==='eingebaut'?'':' · aus deiner Liste')}catch(e){}}
 async function spSave(list,toggle){const p={sp_on:$('#spOn').checked?1:0,sp_from:$('#spFrom').value||'07:00',sp_to:$('#spTo').value||'20:00',sp_every:$('#spEvery').value,sp_mode:$('#spMode').value};
  if(list)p.sp_list=$('#spList').value;
@@ -580,14 +581,30 @@ async function spSave(list,toggle){const p={sp_on:$('#spOn').checked?1:0,sp_from
 async function spShowNow(){try{const j=await (await fetch('/api/spruch?show=1',{method:'POST'})).json();toast(j.text?'Läuft auf dem Display':'Uhrzeit noch nicht bekannt',!j.text);if(j.text){$('#spText').textContent=j.text}}catch(e){toast('Keine Verbindung',1)}}
 
 async function powSave(){try{const j=await (await fetch('/api/settings',{method:'POST',body:new URLSearchParams({tx_pow:$('#w_pow').value})})).json();toast(j.ok?'Sendeleistung gespeichert':'Fehler',!j.ok)}catch(e){toast('Keine Verbindung',1)}}
+setInterval(()=>{if(curTab()==='text'&&!document.hidden)spToday()},15000);
 // ---- Protokoll ----
 const LV=['','⚠','✖'];
 function logRows(list,withCount){if(!list.length)return '<div class="empty" style="padding:6px 12px">Keine Einträge.</div>';
  return list.map(e=>{const m=esc(e.m).replace(/^\[([^\]]+)\]/,'<b>$1</b>');return '<div class="lr l'+(e.l||0)+(/^\[Start\]/.test(e.m)?' st':'')+(e.l?' lx':'')+'" title="'+esc(e.m)+'"><span class="lt">'+esc(e.t)+'</span><span class="lv">'+(LV[e.l]||'')+'</span><span class="lm">'+m+'</span>'+(withCount&&e.n>1?' <span class="ln">'+e.n+'×</span>':'')+'</div>'}).join('')}
+// Was bedeutet der Eintrag, was hilft?
+const EHELP=[[/nicht zu hören/,'Der Router war nicht mehr zu empfangen. Näher an den Router stellen oder unter WLAN die Sendeleistung erhöhen.'],
+[/Funkstille/,'Der Router hat die Verbindung getrennt. Meist ist der Empfang schwach.'],
+[/Passwort falsch\?/,'WLAN-Passwort prüfen.'],[/WLAN nicht gefunden/,'Der Router ist aus, außer Reichweite oder sendet nur 5 GHz. Gebraucht wird 2,4 GHz.'],
+[/wieder verbunden|klappt wieder|jetzt da/,'Erledigt, nichts zu tun.'],[/kein Netz \(DNS\)/,'Mit dem Router verbunden, aber ohne Internet.'],
+[/^\[WLAN\]/,'WLAN-Störung. TeddyBuddy verbindet sich selbst neu.'],
+[/^\[Wetter\]/,'Der Wetterdienst war nicht erreichbar. Wird jede Minute neu versucht.'],[/Schlüssel ungültig/,'Den API-Schlüssel von Tankerkönig prüfen.'],[/^\[Sprit\]/,'Die Spritpreise waren nicht abrufbar.'],
+[/^\[Zugang\]/,'Jemand mit dieser Adresse hat ein falsches Dashboard-Passwort geschickt. Oft ist es ein Browser mit altem gespeichertem Passwort.'],
+[/^\[Touch\]/,'Kurze Störung am Touch-Sensor, wurde ignoriert. Bei vielen Einträgen das Kabel prüfen.'],
+[/Spannungseinbruch/,'Die Stromversorgung ist zu schwach. Anderes Netzteil oder kürzeres USB-Kabel probieren.'],
+[/^\[Start\].*(Absturz|Watchdog)/,'Unerwarteter Neustart. Die Zeilen mit „Absturz“ darüber zeigen, was los war.'],
+[/^\[Absturz\] [ABC] /,'Programmadressen für die Fehlersuche. Bitte mitschicken.'],
+[/^\[Speicher\]/,'Der Arbeitsspeicher wird knapp.'],[/^\[OLED\]/,'Das Display hat ausgesetzt. Kabel und Stecker prüfen.'],
+[/^\[Zeit\]/,'Ohne Internet gibt es keine Uhrzeit.'],[/^\[Spruch\]/,'Der Spruch konnte zu dieser Zeit nicht laufen, der Grund steht dabei.'],[/^\[Update\]/,'Das Update hat nicht geklappt, die alte Version läuft weiter.']];
+function errRows(l){return l.map(e=>{const h=EHELP.find(x=>x[0].test(e.m));return '<div class="lr lrE l'+(e.l||0)+'"><span class="lt">'+esc(e.t)+'</span><span class="lv">'+(LV[e.l]||'✓')+'</span><span class="lm">'+esc(e.m).replace(/^\[([^\]]+)\]/,'<b>$1</b>')+(e.n>1?' <span class="ln">'+e.n+'×'+(e.t0?', zuerst '+esc(e.t0):'')+'</span>':'')+(h?'<small class="hp">'+h[1]+'</small>':'')+(e.c?'<small>'+esc(e.c)+'</small>':'')+'</span></div>'}).join('')}
 async function logLoad(){try{const j=await (await fetch('/api/log',{cache:'no-store'})).json();let l=j.entries||[];if($('#logFilter').value==='1')l=l.filter(e=>e.l>0);$('#logBox').innerHTML=logRows(l,0)}catch(e){}}
 async function errLoad(){try{const j=await (await fetch('/api/log?err=1',{cache:'no-store'})).json();
  $('#e_crash').textContent=j.crash;$('#e_wdt').textContent=j.wdt;$('#e_brown').textContent=j.brown;$('#e_wifi').textContent=j.wifi;
- $('#errBox').innerHTML=j.entries&&j.entries.length?logRows(j.entries,1):'<div class="empty" style="padding:6px 12px">Keine Warnungen oder Fehler gespeichert. 👍</div>'}catch(e){}}
+ $('#errBox').innerHTML=j.entries&&j.entries.length?errRows(j.entries):'<div class="empty" style="padding:6px 12px">Keine Warnungen oder Fehler gespeichert. 👍</div>'}catch(e){}}
 async function errClear(){if(!confirm('Fehlerprotokoll und Zähler leeren?'))return;await fetch('/api/log?err=1&clear=1',{method:'POST'});toast('Fehlerprotokoll geleert');errLoad();logLoad()}
 async function logClear(){if(!confirm('Protokoll leeren?'))return;await fetch('/api/log?clear=1',{method:'POST'});toast('Protokoll geleert');logLoad()}
 setInterval(()=>{if(curTab()==='sys'&&$('#logAuto').checked&&!document.hidden){logLoad();errLoad()}},5000);

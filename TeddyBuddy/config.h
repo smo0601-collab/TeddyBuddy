@@ -4,7 +4,7 @@
 //  ESP32-C3 SuperMini + OLED 128x64 (0,96" SSD1306 oder 1,3" SH1106)
 // =====================================================================
 
-#define FW_VERSION      "1.4.0"
+#define FW_VERSION      "1.4.1"
 #define DEVICE_NAME     "TeddyBuddy"
 
 // GitHub-Repository, aus dessen Releases das Online-Update kommt (Dateien: TeddyBuddy_update_vX.Y.Z.bin)

@@ -31,6 +31,7 @@ if [ "${n:-0}" -ge 200 ]; then echo "OK      Hauptschleife läuft flüssig (mind
 bad "assert failed|Guru Meditation|abort\(\)|stack overflow"
 echo "--- nach dem absichtlichen Absturz ---"; cut -c1-160 /tmp/starttest.crash | head -70
 grep -aqE '\[Absturz\] (Stelle|früherer) in loopTask' /tmp/starttest.crash && grep -aq '\[Absturz\] A 4' /tmp/starttest.crash && echo "OK      Absturzstelle wird gemeldet" || { echo "FEHLT   Absturzstelle"; fail=1; }
+grep -aqE '\[Absturz\] .* davor: ' /tmp/starttest.crash && echo "OK      Meldungen vor dem Absturz im Bericht" || { echo "FEHLT   Meldungen vor dem Absturz"; fail=1; }
 # Absturz? Adressen in Zeilennummern übersetzen (ELF als 2. Parameter)
 A2L=$(find ~/.arduino15 -name 'riscv32-esp-elf-addr2line' 2>/dev/null | head -1)
 if [ $fail = 1 ] && [ -n "${2:-}" ] && [ -n "$A2L" ]; then

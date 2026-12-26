@@ -2,6 +2,22 @@
 
 Alle Versionen von TeddyBuddy. Die neueste steht oben.
 
+## v1.4.1
+
+**Spruch des Tages**
+- Läuft jetzt genau zur eingestellten Anfangszeit und dann im gewählten Abstand ab dort (bisher: Abstand ab der letzten Anzeige).
+- Behoben: Er fiel aus, wenn TeddyBuddy eingeschlafen war (*Schlaf nach …*) oder der automatische Emotions-Wechsel im Durchlauf lief.
+- Behoben: Nach dem Ändern der Zeiten kam er am selben Tag oft nicht mehr, weil er schon als gezeigt galt.
+- Das Dashboard zeigt, wann er das nächste Mal läuft und was ihn gerade aufhält (z. B. Ruhemodus). Ausgelassene Termine stehen mit Grund im Protokoll.
+- Nach einem Neustart läuft er nicht mehr doppelt.
+
+**Fehlerprotokoll**
+- Zu jedem Eintrag: Zustand (Anzeige, Laufzeit, freier Speicher, WLAN-Signal, Firmware), bei Wiederholungen auch das erste Mal, und eine kurze Erklärung.
+- Längere Meldungen; Netzfehler im Klartext; „wieder verbunden nach …“ steht mit dabei.
+- Absturzbericht mit den letzten vier Meldungen und dem letzten Dashboard-Aufruf.
+- Falsche Passwörter werden je Adresse gezählt. Neue Warnung, wenn die Uhrzeit fehlt.
+- Vorhandene Einträge bleiben beim Update erhalten.
+
 ## v1.4.0
 
 - **Gesichter für besondere Tage:** Weihnachten (Mütze und Schnee), Silvester & Neujahr (Feuerwerk, in der letzten Stunde Countdown, danach die Jahreszahl),

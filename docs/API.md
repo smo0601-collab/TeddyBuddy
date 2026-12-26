@@ -131,7 +131,7 @@ Diese Kurzformen gehen auch: `happy`/`smile` → cute · `kiss` → kissou · `h
 | `/api/update/online` | GET: Stand (`state`: `idle`, `check`, `none`, `new`, `load`, `done`, `error`; `ver`, `newer`, `pct`, `err`), POST (`pw`): neue Version laden und installieren |
 | `/api/update` (POST, multipart, `?size=…&pw=…`) | Firmware-Update hochladen (`.bin`) |
 | `/api/log` | Protokoll: die letzten 64 Ereignisse (neueste zuerst) als JSON mit Stufe `l` (0 Info, 1 Warnung, 2 Fehler); `?txt=1` als Textdatei, `?clear=1` leeren |
-| `/api/log?err=1` | Fehlerprotokoll (übersteht Stromausfall): Zähler `crash`, `wdt`, `brown`, `wifi` und Einträge mit Anzahl `n`; `&txt=1` als Datei, `&clear=1` leeren |
+| `/api/log?err=1` | Fehlerprotokoll (übersteht Stromausfall): Zähler `crash`, `wdt`, `brown`, `wifi` und Einträge mit Anzahl `n`, erstem Mal `t0` und Zustand `c`; `&txt=1` als Datei, `&clear=1` leeren |
 | `/api/restart` (POST) | Neustart |
 | `/api/portal` (POST) | WLAN-Setup-Portal öffnen |
 | `/api/reset` (POST) | **Werkseinstellungen** (löscht WLAN und alle Einstellungen) |

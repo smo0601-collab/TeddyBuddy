@@ -196,8 +196,8 @@ Ebenfalls unter **System**: Alle **Warnungen** (⚠, z. B. WLAN-Abbruch, Display
 Touch-Störimpulse, falsches Passwort) und **Fehler** (✖, z. B. Absturz, Watchdog, Spannungseinbruch, Display antwortet
 nicht, Update fehlgeschlagen) werden zusätzlich im Flash gespeichert – sie bleiben also **auch ohne Strom** erhalten
 (die letzten 30, gleiche Meldungen zusammengefasst). Darüber stehen Zähler für Abstürze, Watchdog, Spannungseinbrüche und
-WLAN-Abbrüche. Nach einem Absturz steht dabei, **was zuletzt los war**: Anzeige, Laufzeit, freier Speicher und die
-letzte Meldung. Auf der Startseite zeigt „Seit Start“, ob es seit dem letzten Start Warnungen oder Fehler gab.
+WLAN-Abbrüche. Jeder Eintrag nennt den Zustand dabei (Anzeige, Laufzeit, freier Speicher, Signal, Version) und eine kurze Erklärung.
+Nach einem Absturz stehen außerdem die **letzten vier Meldungen** davor und der letzte Dashboard-Aufruf im Bericht. Auf der Startseite zeigt „Seit Start“, ob es seit dem letzten Start Warnungen oder Fehler gab.
 
 ### Dashboard-Passwort
 
@@ -262,6 +262,8 @@ Im Dashboard unter **Text → Spruch des Tages**. Nur vier Einstellungen:
 | Wie oft | jede Stunde (oder einmal am Tag, alle 15/30 min, alle 2 h) |
 | Auswahl | passend zum Datum · zufällig, jeden Tag ein anderer · zufällig, bei jeder Anzeige neu |
 
+- **Wann genau?** Zur Anfangszeit und dann im gewählten Abstand ab dort. Im Ruhemodus läuft er nicht; ist gerade etwas anderes los, wird er
+  nachgeholt. Schläft TeddyBuddy, wacht er kurz dafür auf. Unter dem Spruch steht im Dashboard die nächste Zeit und was ihn gegebenenfalls aufhält.
 - **Für jeden Tag im Jahr ist ein Spruch eingebaut** – an den alten Lostagen die passende Bauernregel
   (Lichtmess, Eisheilige, Siebenschläfer, Martini …), an Feiertagen ein Gruß, sonst Sprichwörter und Mutmacher.
   Alle 366 stehen in [docs/SPRUECHE.md](docs/SPRUECHE.md).
