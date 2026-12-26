@@ -4095,7 +4095,7 @@ int32_t spSlotAt(int32_t day, int m, int from, int to, int every, int& at) {
   if (rel < 0) { rel += 1440; day--; }                    // Fenster begann gestern
   int n = every ? rel / every : 0;
   at = (from + n * every) % 1440;
-  return day * 100 + n;
+  return day * 1440 + n;
 }
 // Minuten bis zum nächsten Terminbeginn (1 … 1440)
 int spNextIn(int m, int from, int to, int every) {
