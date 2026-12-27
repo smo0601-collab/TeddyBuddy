@@ -319,7 +319,7 @@ const char DASH_HTML[] PROGMEM = R"HTML(<!doctype html><html lang="de"><head><me
 <div class="card"><h2>Uhr</h2>
 <label>Design</label><select name="clock_style" id="ckSel" onchange="ckInfo()">
 <option value="0">Pac-Man</option><option value="1">Fallende Blöcke</option><option value="2">Schlange</option><option value="3">Raumschiff</option>
-<option value="4">Katze</option><option value="5">Klappzahlen</option><option value="6">Tischtennis</option><option value="7">Wechselnd (jede Stunde ein anderes)</option></select>
+<option value="4">Katze</option><option value="5">Klappzahlen</option><option value="6">Tischtennis</option><option value="8">Baustelle</option><option value="7">Wechselnd (jede Stunde ein anderes)</option></select>
 <p class="hint" id="ckDesc" style="min-height:3.2em"></p>
 <button class="btn" type="button" onclick="ckDemo()">▶ Auf dem Display vorführen</button>
 <label class="tg" style="margin-top:8px"><span>Geräusche zur vollen Stunde<small>Waka-Waka, Miau, Laser, Klack … je nach Design</small></span><input type="checkbox" name="pac_sound"></label>
@@ -564,7 +564,8 @@ const CK_DESC=['Pac-Man rennt ums Bild und frisst kurz vor dem Minutenwechsel ge
  'Eine Katze spaziert auf dem Tisch herum, schubst die alte Ziffer herunter und staunt, wenn die neue herunterhüpft.',
  'Klassische Klappzahlen-Uhr mit Datum und Sekundenbalken. Zur vollen Minute klappt die Zahl um.',
  'Zwei Schläger spielen Ping-Pong, oben steht die Uhrzeit wie ein Spielstand. Wechselt die Minute, verpasst einer den Ball.',
- 'Jede Stunde kommt ein anderes Design an die Reihe.'];
+ 'Jede Stunde kommt ein anderes Design an die Reihe.',
+ 'Segment-Uhr als Baustelle: Bauarbeiter kommen mit Leitern, nehmen vor dem Minutenwechsel die alten Segmente ab und hängen danach die neuen auf. Zwischendurch machen sie Kaffeepause.'];
 function ckInfo(){$('#ckDesc').textContent=CK_DESC[+$('#ckSel').value]||''}
 function ckDemo(){fetch('/api/clock/demo?style='+$('#ckSel').value,{method:'POST'}).then(()=>toast(dirty?'Vorschau läuft – zum Übernehmen speichern':'Läuft auf dem Display')).catch(()=>toast('Keine Verbindung',1))}
 

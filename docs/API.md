@@ -40,11 +40,11 @@ Diese Kurzformen gehen auch: `happy`/`smile` → cute · `kiss` → kissou · `h
 | `/api/info` | – | Info-Folien öffnen |
 | `/api/fest` | `show=0…9` (optional) | Besondere Tage mit nächstem Zeitraum auflisten; mit `show` das Gesicht 20 s zeigen |
 | `/api/forecast` | – | Wettervorhersage zeigen |
-| `/api/clock` | `style=0…7` (optional), `save=1` | Uhr zeigen (bis Doppeltipp). Mit `style` als Vorschau in diesem Design, mit `save=1` dauerhaft. |
-| `/api/clock/demo` | `style=0…7` (optional) | Ziffern-Wechsel sofort vorführen |
+| `/api/clock` | `style=0…8` (optional), `save=1` | Uhr zeigen (bis Doppeltipp). Mit `style` als Vorschau in diesem Design, mit `save=1` dauerhaft. |
+| `/api/clock/demo` | `style=0…8` (optional) | Ziffern-Wechsel sofort vorführen |
 
 **Uhr-Designs (`style`):** `0` Pac-Man, `1` Fallende Blöcke, `2` Schlange, `3` Raumschiff, `4` Katze, `5` Klappzahlen,
-`6` Tischtennis, `7` Wechselnd (jede Stunde ein anderes)
+`6` Tischtennis, `7` Wechselnd (jede Stunde ein anderes), `8` Baustelle
 | `/api/dim` | `level=1…100`, `save=1` | Helligkeit in % (im Ruhemodus: Ruhemodus-Helligkeit) |
 | `/api/quiet` | `state=on\|off\|auto\|toggle` | Ruhemodus (`auto` = nach Zeitplan) |
 | `/api/beep` | `f` (Hz), `ms` | Ton |
@@ -115,7 +115,7 @@ Diese Kurzformen gehen auch: `happy`/`smile` → cute · `kiss` → kissou · `h
 | `sp_list` | eigene Sprüche, einer pro Zeile; `TT.MM.` oder `TT.MM.JJJJ` vorne = nur an diesem Tag (max. 3000 Zeichen) |
 | `alarm_max`, `ev_quiet` | Wecker klingelt höchstens so viele Minuten (1–60) · Termine im Ruhemodus mit Ton |
 | `sound`, `vibe`, `pac_sound` | Ton, Vibration, Uhr-Geräusche zur vollen Stunde |
-| `clock_style` | Uhr-Design 0–7 (siehe oben) |
+| `clock_style` | Uhr-Design 0–8 (siehe oben) |
 | `shake_on`, `shake_sens` | Neigungssensor an/aus, Empfindlichkeit 1–5 |
 | `cycle_mode`, `cycle_order`, `cycle_sec`, `emo_mask` | Auto-Wechsel (0 aus, 1 Durchlauf, 2 Leerlauf), Reihenfolge, Sekunden, Bitmaske der Emotionen |
 | `mq_speed` | Lauftext-Geschwindigkeit 1–10 |

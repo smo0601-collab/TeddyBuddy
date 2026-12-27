@@ -2,6 +2,13 @@
 
 Alle Versionen von TeddyBuddy. Die neueste steht oben.
 
+## v1.5.0
+
+- **Neues Uhr-Design „Baustelle“:** eine Segment-Uhr, an der kleine Bauarbeiter mit Leitern arbeiten. Vor dem Minutenwechsel nehmen sie die Segmente ab,
+  die nicht mehr gebraucht werden, danach hängen sie die neuen auf. Abgenommene Segmente werden wiederverwendet, übrige tragen sie weg.
+  Dazwischen fährt eine Schubkarre durch, und es gibt eine Kaffeepause.
+- API: `style=8` bzw. `clock_style=8`; `7` bleibt „Wechselnd“.
+
 ## v1.4.1
 
 **Spruch des Tages**

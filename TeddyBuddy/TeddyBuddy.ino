@@ -74,7 +74,7 @@ struct Settings {
   uint8_t infoAuto = 0;              // Info-Folien nach so vielen Minuten schließen (0 = nie)
   bool sound = true, vibe = true;
   bool pacSound = false;             // Uhr-Geräusche zur vollen Stunde (Waka-Waka, Miau …)
-  uint8_t clockStyle = 0;            // Uhr-Design (CS_…), CS_COUNT = jede Stunde wechselnd
+  uint8_t clockStyle = 0;            // Uhr-Design (CS_…), CS_AUTO = jede Stunde wechselnd
   bool shakeOn = true;               // Schütteln macht wütend
   uint8_t shakeSens = 3;             // Empfindlichkeit 1 (wenig) .. 5 (sehr)
   // Automatischer Emotions-Wechsel
@@ -122,7 +122,8 @@ enum Slide : uint8_t { S_WEATHER, S_FORECAST, S_FUEL, S_CLOCK, S_EVENTS, S_SPRUC
 struct Particle { float x, y, vx, vy; int16_t life; uint8_t type; }; // 0 Herz, 1 z, 2 Funkeln
 struct Note { uint16_t f, ms; };
 struct PacWP { int16_t x, y; bool eat; };
-enum ClockStyle : uint8_t { CS_PAC, CS_BLOCKS, CS_SNAKE, CS_SPACE, CS_CAT, CS_FLIP, CS_PONG, CS_COUNT };   // CS_COUNT = wechselnd          // Wegpunkt der Pac-Man-Uhr
+enum ClockStyle : uint8_t { CS_PAC, CS_BLOCKS, CS_SNAKE, CS_SPACE, CS_CAT, CS_FLIP, CS_PONG, CS_AUTO, CS_BUILD, CS_COUNT };
+// CS_AUTO = jede Stunde wechselnd. Die Nummern stehen in gespeicherten Einstellungen: neue Designs nur hinten anhängen.
 enum PacState : uint8_t { PAC_ROAM, PAC_EAT };
 
 // ---- Wecker & Termine (werden als Block im NVS gespeichert – Aufbau nicht ändern!) ----
@@ -802,7 +803,7 @@ void loadSettings() {
   cfg.sound       = prefs.getBool("sound", true);
   cfg.vibe        = prefs.getBool("vibe", true);
   cfg.pacSound    = prefs.getBool("pacSound", false);
-  cfg.clockStyle  = min<uint8_t>(prefs.getUChar("clkStyle", 0), CS_COUNT);
+  cfg.clockStyle  = min<uint8_t>(prefs.getUChar("clkStyle", 0), CS_COUNT - 1);
   cfg.shakeOn     = prefs.getBool("shakeOn", true);
   cfg.shakeSens   = constrain(prefs.getUChar("shakeSens", 3), 1, 5);
   cfg.cycleMode   = min<uint8_t>(prefs.getUChar("cycMode", 0), 2);
@@ -2636,10 +2637,10 @@ void drawPacClock(uint32_t now, int ox, int oy) {
 //  erst, wenn die Minute tatsächlich gewechselt hat. Alle Figuren sind eigene Entwürfe.
 // =====================================================================
 const char* const WDAY_SHORT[7] = {"So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"};   // tm_wday
-const char* const CLOCK_NAMES[CS_COUNT + 1] = {"Pac-Man", "Fallende Blöcke", "Schlange", "Raumschiff",
-                                               "Katze", "Klappzahlen", "Tischtennis", "Wechselnd"};
-const uint16_t CK_OUT[CS_COUNT] = {0, 900, 1400, 1700, 2200, 0, 3000};   // ms vor dem Minutenwechsel
-const uint16_t CK_IN[CS_COUNT]  = {0, 1300, 1300, 800, 900, 320, 700};   // ms danach
+const char* const CLOCK_NAMES[CS_COUNT] = {"Pac-Man", "Fallende Blöcke", "Schlange", "Raumschiff",
+                                               "Katze", "Klappzahlen", "Tischtennis", "Wechselnd", "Baustelle"};
+const uint16_t CK_OUT[CS_COUNT] = {0, 900, 1400, 1700, 2200, 0, 3000, 0, 8000};   // ms vor dem Minutenwechsel
+const uint16_t CK_IN[CS_COUNT]  = {0, 1300, 1300, 800, 900, 320, 700, 0, 9000};   // ms danach
 
 int8_t   ckShown[4] = {-1, -1, -1, -1}, ckTarget[4], ckOld[4];
 bool     ckChg[4];
@@ -3137,6 +3138,10 @@ void pgDraw(uint32_t now) {
   }
 }
 
+// ---------------------------------------------------------------- Baustelle
+#include "bauuhr.h"
+static_assert(CS_BUILD == 8 && CS_COUNT == 9, "Zeiten in CK_OUT/CK_IN und BU_OUT/BU_IN prüfen");
+
 // ---------------------------------------------------------------- Ablaufsteuerung
 void ckStyleReset(uint8_t st) {
   ckPhase = 0; ckFx = 0;
@@ -3202,11 +3207,12 @@ void ckUpdate(uint8_t st, uint32_t now) {
 }
 
 uint8_t clockStyleNow() {
-  if (ckPreview >= 0 && ckPreview < CS_COUNT) return ckPreview;
-  if (cfg.clockStyle < CS_COUNT) return cfg.clockStyle;
+  if (ckPreview >= 0 && ckPreview < CS_COUNT && ckPreview != CS_AUTO) return ckPreview;
+  if (cfg.clockStyle < CS_COUNT && cfg.clockStyle != CS_AUTO) return cfg.clockStyle;
   if (timeValid()) {                                          // Wechselnd: jede Stunde ein anderes Design
     time_t t = time(nullptr); struct tm tm; localtime_r(&t, &tm);
-    uint8_t want = (uint8_t)((tm.tm_yday * 24 + tm.tm_hour) % CS_COUNT);
+    uint8_t want = (uint8_t)((tm.tm_yday * 24 + tm.tm_hour) % (CS_COUNT - 1));
+    if (want >= CS_AUTO) want++;                              // "Wechselnd" selbst ist kein Design
     bool visible = since(ckLastDraw) < 2000 || since(pcLastDraw) < 2000;
     bool busy = visible && ((ckAuto == CS_PAC) ? (pacState == PAC_EAT || pcPop < 7) : ckPhase != 0);
     if (want != ckAuto && !busy) ckAuto = want;
@@ -3227,6 +3233,7 @@ void drawClock(uint32_t now, int ox, int oy) {
     case CS_CAT:    catDrawAll(now); break;
     case CS_FLIP:   flDraw(now); break;
     case CS_PONG:   pgDraw(now); break;
+    case CS_BUILD:  buDraw(now); break;
   }
   ckOX = ckOY = 0;
 }
@@ -5463,7 +5470,7 @@ void handleSaveSettings() {
   argBool("sound", cfg.sound);
   argBool("vibe", cfg.vibe);
   argBool("pac_sound", cfg.pacSound);
-  if (server.hasArg("clock_style")) { cfg.clockStyle = constrain(server.arg("clock_style").toInt(), 0, CS_COUNT); ckPreview = -1; }
+  if (server.hasArg("clock_style")) { cfg.clockStyle = constrain(server.arg("clock_style").toInt(), 0, CS_COUNT - 1); ckPreview = -1; }
   argBool("shake_on", cfg.shakeOn);
   if (server.hasArg("shake_sens")) cfg.shakeSens = constrain(server.arg("shake_sens").toInt(), 1, 5);
   if (server.hasArg("cycle_mode"))  { cfg.cycleMode = constrain(server.arg("cycle_mode").toInt(), 0, 2); cycleLast = 0; }
@@ -5686,9 +5693,9 @@ void handleEventDel() {
 
 void clockArgs() {
   if (!server.hasArg("style")) return;
-  int v = constrain((int)server.arg("style").toInt(), 0, CS_COUNT);
+  int v = constrain((int)server.arg("style").toInt(), 0, CS_COUNT - 1);
   if (server.hasArg("save")) { cfg.clockStyle = v; saveSettings(); ckPreview = -1; }
-  else ckPreview = v < CS_COUNT ? v : -1;
+  else ckPreview = v != CS_AUTO ? v : -1;
 }
 
 uint32_t argMs(uint32_t def) { return server.hasArg("ms") ? (uint32_t)server.arg("ms").toInt() : def; }
@@ -5903,7 +5910,7 @@ void handleSerialCmd(String line) {
   else if (cmd == "info")   enterInfo();
   else if (cmd == "vorhersage" || cmd == "forecast") showForecast();
   else if (cmd == "clock")  {
-    if (arg.length() && isDigit(arg[0])) { ckPreview = constrain((int)arg.toInt(), 0, CS_COUNT); if (ckPreview == CS_COUNT) ckPreview = -1; }
+    if (arg.length() && isDigit(arg[0])) { ckPreview = constrain((int)arg.toInt(), 0, CS_COUNT - 1); if (ckPreview == CS_AUTO) ckPreview = -1; }
     showClock();
     if (arg.endsWith("demo")) clockDemo();
   }
@@ -6149,7 +6156,13 @@ void loop() {
   static uint32_t loops = 0, t0 = millis(); loops++;
   if (millis() - t0 >= 5000) { Serial.printf("[Test] %lu Durchläufe in 5 s, %u Byte frei, Modus %s\n", (unsigned long)loops, (unsigned)ESP.getFreeHeap(), MODE_NAMES[mode]); loops = 0; t0 = millis();
     static uint8_t k = 0; setEmotion((Emotion)(k++ * 3 % E_COUNT), 0); if (k == 3) enterInfo(); if (k == 5) showClock();
-    if (k == 6) { for (int i = 0; i < FE_COUNT; i++) { d->clearBuffer(); drawFest(millis(), i); } Serial.println("[Test] Festgesichter gezeichnet"); }
+    if (k == 6) { for (int i = 0; i < FE_COUNT; i++) { d->clearBuffer(); drawFest(millis(), i); } Serial.println("[Test] Festgesichter gezeichnet");
+      int8_t a[4] = {1, 9, 5, 9}, b[4] = {2, 0, 0, 0}; uint32_t worst = 0;      // Baustellen-Uhr: alle vier Ziffern, langsamstes Bild messen
+      for (int ph = 1; ph <= 2; ph++) for (int t = 0; t < 9000; t += 250) {
+        for (int i = 0; i < 4; i++) { ckOld[i] = a[i]; ckShown[i] = ph == 1 ? a[i] : b[i]; ckTarget[i] = b[i]; ckChg[i] = true; }
+        ckPhase = ph; ckT0 = millis() - t; d->clearBuffer(); uint32_t u = micros(); buDraw(millis()); worst = max<uint32_t>(worst, micros() - u);
+      }
+      ckPhase = 0; ckActive = 0xFF; Serial.printf("[Test] Baustellen-Uhr gezeichnet, langsamstes Bild %lu us\n", (unsigned long)worst); }
     if (k == 7) { Serial.println("[Test] Absturz ausloesen"); Serial.flush(); *(volatile int*)4 = 1; } }
 #else
   server.handleClient();

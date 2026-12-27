@@ -63,7 +63,7 @@ Pixel für Pixel wie auf dem OLED.
 | **Besondere Tage** | eigene Gesichter zu Advent, Weihnachten, Silvester & Neujahr, Valentinstag, Karneval, Ostern, Muttertag, Halloween und zwei Geburtstagen; Zeiträume einstellbar |
 | **Touch** | Tippen, Doppeltipp, 3× Tippen, langes Drücken (TTP223, oben im Kopf des Bären) |
 | **Bewegung** (optional) | mit Neigungssensor: Schütteln macht ihn wütend, langsames Schaukeln gibt ein „Uh“-Gesicht |
-| **7 Uhr-Designs** | Pac-Man, Fallende Blöcke, Schlange, Raumschiff, Katze, Klappzahlen, Tischtennis – oder jede Stunde ein anderes |
+| **8 Uhr-Designs** | Pac-Man, Fallende Blöcke, Schlange, Raumschiff, Katze, Klappzahlen, Tischtennis, Baustelle – oder jede Stunde ein anderes |
 | **Wecker** | bis zu 8 Wecker mit Wochentagen, eigenem Gesicht, eigener Melodie, Vibration und Schlummern |
 | **Termine** | bis zu 20 Termine, einmalig oder wiederholt (Geburtstage), Erinnerung vorher |
 | **Info-Folien** | Wetter und 4-Tage-Vorhersage (Open-Meteo, ohne API-Key), Spritpreise E5/E10, Uhr, nächste Wecker & Termine, Spruch des Tages, WLAN, IP, Firmware |
@@ -76,7 +76,7 @@ Pixel für Pixel wie auf dem OLED.
 | **Sicherung** | Einstellungen, Sprüche, Wecker und Termine als Datei sichern und wiederherstellen |
 | **API** | jede Aktion per HTTP oder USB-Seriell, z. B. für Skripte, Stream Deck oder Home Assistant |
 
-<img src="docs/img/pacman-clock.gif" alt="Pac-Man-Uhr" width="300"> <img src="docs/img/uhr-katze.gif" alt="Katzen-Uhr" width="300">
+<img src="docs/img/pacman-clock.gif" alt="Pac-Man-Uhr" width="300"> <img src="docs/img/uhr-katze.gif" alt="Katzen-Uhr" width="300"> <img src="docs/img/uhr-baustelle.gif" alt="Baustellen-Uhr" width="300">
 
 ---
 
